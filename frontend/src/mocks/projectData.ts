@@ -32,7 +32,8 @@ export interface MockTask {
   title: string
   status: TaskStatus
   priority: Priority
-  assignee: string
+  /** 담당자 여러 명. 첫 사람이 대표로 카드에 보입니다. */
+  assignees: string[]
   startDate: string
   dueDate: string
   milestoneId: number
@@ -195,34 +196,225 @@ export const milestones: MockMilestone[] = [
 
 /** reactive: 작업 화면에서 드래그로 바꾼 상태가 개요·일정·홈에도 바로 반영됩니다. (새로고침하면 처음으로 돌아감) */
 export const tasks = reactive<MockTask[]>([
-  { id: 1, projectId: 1, title: '요구사항 정의서 작성', status: 'DONE', priority: 'HIGH', assignee: '박하은', startDate: '2026-11-24', dueDate: '2026-11-28', milestoneId: 1, sortOrder: 1 },
-  { id: 2, projectId: 1, title: 'ERD 설계', status: 'DONE', priority: 'HIGH', assignee: '이서준', startDate: '2026-11-27', dueDate: '2026-12-03', milestoneId: 1, sortOrder: 2 },
-  { id: 3, projectId: 1, title: '와이어프레임', status: 'DONE', priority: 'MEDIUM', assignee: '박하은', startDate: '2026-11-29', dueDate: '2026-12-05', milestoneId: 1, sortOrder: 3 },
-  { id: 4, projectId: 1, title: '로그인 API (JWT)', status: 'REVIEW', priority: 'HIGH', assignee: '홍길동', startDate: '2026-12-03', dueDate: '2026-12-08', milestoneId: 2, sortOrder: 4 },
-  { id: 5, projectId: 1, title: '출석 체크 API', status: 'IN_PROGRESS', priority: 'HIGH', assignee: '이서준', startDate: '2026-12-04', dueDate: '2026-12-09', milestoneId: 2, sortOrder: 5 },
-  { id: 6, projectId: 1, title: 'QR 스캔 화면', status: 'IN_PROGRESS', priority: 'HIGH', assignee: '김민지', startDate: '2026-12-05', dueDate: '2026-12-10', milestoneId: 2, sortOrder: 6 },
-  { id: 7, projectId: 1, title: 'QR 토큰 발급·만료 처리', status: 'IN_PROGRESS', priority: 'MEDIUM', assignee: '홍길동', startDate: '2026-12-07', dueDate: '2026-12-11', milestoneId: 2, sortOrder: 7 },
-  { id: 8, projectId: 1, title: '교수용 출석 현황 화면', status: 'TODO', priority: 'MEDIUM', assignee: '김민지', startDate: '2026-12-10', dueDate: '2026-12-13', milestoneId: 2, sortOrder: 8 },
-  { id: 9, projectId: 1, title: '중간 발표 자료', status: 'TODO', priority: 'HIGH', assignee: '박하은', startDate: '2026-12-08', dueDate: '2026-12-11', milestoneId: 2, sortOrder: 9 },
-  { id: 10, projectId: 1, title: '출결 엑셀 내보내기', status: 'TODO', priority: 'LOW', assignee: '홍길동', startDate: '2026-12-16', dueDate: '2026-12-19', milestoneId: 3, sortOrder: 10 },
-  { id: 11, projectId: 1, title: '위치 인증 (반경 50m)', status: 'TODO', priority: 'LOW', assignee: '이서준', startDate: '2026-12-16', dueDate: '2026-12-20', milestoneId: 3, sortOrder: 11 },
+  {
+    id: 1,
+    projectId: 1,
+    title: '요구사항 정의서 작성',
+    status: 'DONE',
+    priority: 'HIGH',
+    assignees: ['박하은'],
+    startDate: '2026-11-24',
+    dueDate: '2026-11-28',
+    milestoneId: 1,
+    sortOrder: 1,
+  },
+  {
+    id: 2,
+    projectId: 1,
+    title: 'ERD 설계',
+    status: 'DONE',
+    priority: 'HIGH',
+    assignees: ['이서준'],
+    startDate: '2026-11-27',
+    dueDate: '2026-12-03',
+    milestoneId: 1,
+    sortOrder: 2,
+  },
+  {
+    id: 3,
+    projectId: 1,
+    title: '와이어프레임',
+    status: 'DONE',
+    priority: 'MEDIUM',
+    assignees: ['박하은'],
+    startDate: '2026-11-29',
+    dueDate: '2026-12-05',
+    milestoneId: 1,
+    sortOrder: 3,
+  },
+  {
+    id: 4,
+    projectId: 1,
+    title: '로그인 API (JWT)',
+    status: 'REVIEW',
+    priority: 'HIGH',
+    assignees: ['홍길동'],
+    startDate: '2026-12-03',
+    dueDate: '2026-12-08',
+    milestoneId: 2,
+    sortOrder: 4,
+  },
+  {
+    id: 5,
+    projectId: 1,
+    title: '출석 체크 API',
+    status: 'IN_PROGRESS',
+    priority: 'HIGH',
+    assignees: ['이서준', '홍길동'],
+    startDate: '2026-12-04',
+    dueDate: '2026-12-09',
+    milestoneId: 2,
+    sortOrder: 5,
+  },
+  {
+    id: 6,
+    projectId: 1,
+    title: 'QR 스캔 화면',
+    status: 'IN_PROGRESS',
+    priority: 'HIGH',
+    assignees: ['김민지', '홍길동'],
+    startDate: '2026-12-05',
+    dueDate: '2026-12-10',
+    milestoneId: 2,
+    sortOrder: 6,
+  },
+  {
+    id: 7,
+    projectId: 1,
+    title: 'QR 토큰 발급·만료 처리',
+    status: 'IN_PROGRESS',
+    priority: 'MEDIUM',
+    assignees: ['홍길동'],
+    startDate: '2026-12-07',
+    dueDate: '2026-12-11',
+    milestoneId: 2,
+    sortOrder: 7,
+  },
+  {
+    id: 8,
+    projectId: 1,
+    title: '교수용 출석 현황 화면',
+    status: 'TODO',
+    priority: 'MEDIUM',
+    assignees: ['김민지'],
+    startDate: '2026-12-10',
+    dueDate: '2026-12-13',
+    milestoneId: 2,
+    sortOrder: 8,
+  },
+  {
+    id: 9,
+    projectId: 1,
+    title: '중간 발표 자료',
+    status: 'TODO',
+    priority: 'HIGH',
+    assignees: ['박하은', '김민지'],
+    startDate: '2026-12-08',
+    dueDate: '2026-12-11',
+    milestoneId: 2,
+    sortOrder: 9,
+  },
+  {
+    id: 10,
+    projectId: 1,
+    title: '출결 엑셀 내보내기',
+    status: 'TODO',
+    priority: 'LOW',
+    assignees: ['홍길동'],
+    startDate: '2026-12-16',
+    dueDate: '2026-12-19',
+    milestoneId: 3,
+    sortOrder: 10,
+  },
+  {
+    id: 11,
+    projectId: 1,
+    title: '위치 인증 (반경 50m)',
+    status: 'TODO',
+    priority: 'LOW',
+    assignees: ['이서준'],
+    startDate: '2026-12-16',
+    dueDate: '2026-12-20',
+    milestoneId: 3,
+    sortOrder: 11,
+  },
 ])
 
 export const meetings: MockMeeting[] = [
-  { id: 1, projectId: 1, title: '주간 회의', date: '2026-12-04', time: '17:00', place: '공학관 302호' },
-  { id: 2, projectId: 1, title: '주간 회의', date: '2026-12-11', time: '17:00', place: '공학관 302호' },
+  {
+    id: 1,
+    projectId: 1,
+    title: '주간 회의',
+    date: '2026-12-04',
+    time: '17:00',
+    place: '공학관 302호',
+  },
+  {
+    id: 2,
+    projectId: 1,
+    title: '주간 회의',
+    date: '2026-12-11',
+    time: '17:00',
+    place: '공학관 302호',
+  },
   { id: 3, projectId: 1, title: '발표 리허설', date: '2026-12-14', time: '19:00', place: 'Zoom' },
-  { id: 4, projectId: 1, title: '주간 회의', date: '2026-12-18', time: '17:00', place: '공학관 302호' },
+  {
+    id: 4,
+    projectId: 1,
+    title: '주간 회의',
+    date: '2026-12-18',
+    time: '17:00',
+    place: '공학관 302호',
+  },
 ]
 
 export const activities: MockActivity[] = [
-  { id: 1, projectId: 1, actor: '김민지', action: '작업 상태를 "진행 중"으로 바꿨습니다', target: 'QR 스캔 화면', at: '2026-12-08 10:12' },
-  { id: 2, projectId: 1, actor: '홍길동', action: '리뷰를 요청했습니다', target: '로그인 API (JWT)', at: '2026-12-08 09:40' },
-  { id: 3, projectId: 1, actor: '홍길동', action: '작업을 시작했습니다', target: 'QR 토큰 발급·만료 처리', at: '2026-12-07 22:05' },
-  { id: 4, projectId: 1, actor: '박하은', action: '문서를 수정했습니다 (v5)', target: '요구사항 정의서', at: '2026-12-07 16:20' },
-  { id: 5, projectId: 1, actor: '이서준', action: '문서를 수정했습니다 (v4)', target: 'ERD 및 API 명세', at: '2026-12-06 21:45' },
-  { id: 6, projectId: 1, actor: '박하은', action: '작업을 완료했습니다', target: '와이어프레임', at: '2026-12-05 11:05' },
-  { id: 7, projectId: 1, actor: '김민지', action: '회의록을 올렸습니다', target: '12/04 주간 회의록', at: '2026-12-04 18:10' },
+  {
+    id: 1,
+    projectId: 1,
+    actor: '김민지',
+    action: '작업 상태를 "진행 중"으로 바꿨습니다',
+    target: 'QR 스캔 화면',
+    at: '2026-12-08 10:12',
+  },
+  {
+    id: 2,
+    projectId: 1,
+    actor: '홍길동',
+    action: '리뷰를 요청했습니다',
+    target: '로그인 API (JWT)',
+    at: '2026-12-08 09:40',
+  },
+  {
+    id: 3,
+    projectId: 1,
+    actor: '홍길동',
+    action: '작업을 시작했습니다',
+    target: 'QR 토큰 발급·만료 처리',
+    at: '2026-12-07 22:05',
+  },
+  {
+    id: 4,
+    projectId: 1,
+    actor: '박하은',
+    action: '문서를 수정했습니다 (v5)',
+    target: '요구사항 정의서',
+    at: '2026-12-07 16:20',
+  },
+  {
+    id: 5,
+    projectId: 1,
+    actor: '이서준',
+    action: '문서를 수정했습니다 (v4)',
+    target: 'ERD 및 API 명세',
+    at: '2026-12-06 21:45',
+  },
+  {
+    id: 6,
+    projectId: 1,
+    actor: '박하은',
+    action: '작업을 완료했습니다',
+    target: '와이어프레임',
+    at: '2026-12-05 11:05',
+  },
+  {
+    id: 7,
+    projectId: 1,
+    actor: '김민지',
+    action: '회의록을 올렸습니다',
+    target: '12/04 주간 회의록',
+    at: '2026-12-04 18:10',
+  },
 ]
 
 export const statusLabel: Record<TaskStatus, string> = {
@@ -241,6 +433,17 @@ export const priorityTag: Record<Priority, 'danger' | 'warning' | 'info'> = {
 
 /** 예시 데이터의 "오늘". 마감 임박·지남 표시가 항상 같게 보이도록 고정합니다. */
 export const TODAY = '2026-12-08'
+
+/** 카드처럼 좁은 곳: "김민지" / "김민지 외 1명" */
+export function assigneeShort(names: string[]): string {
+  if (!names.length) return '미배정'
+  return names.length === 1 ? names[0]! : `${names[0]} 외 ${names.length - 1}명`
+}
+
+/** 목록·툴팁처럼 넓은 곳: "김민지, 홍길동" */
+export function assigneeFull(names: string[]): string {
+  return names.length ? names.join(', ') : '미배정'
+}
 
 export function byProject<T extends { projectId: number }>(list: T[], projectId: number): T[] {
   return list.filter((item) => item.projectId === projectId)

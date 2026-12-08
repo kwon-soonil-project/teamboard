@@ -4,6 +4,8 @@ import { useRoute } from 'vue-router'
 import PageHeader from '@/components/common/PageHeader.vue'
 import {
   TODAY,
+  assigneeFull,
+  assigneeShort,
   byProject,
   members,
   milestones,
@@ -21,15 +23,15 @@ const view = ref<'board' | 'list'>('board')
 const assignee = ref('')
 
 const filtered = computed(() =>
-  byProject(tasks, projectId.value).filter((t) => !assignee.value || t.assignee === assignee.value),
+  byProject(tasks, projectId.value).filter(
+    (t) => !assignee.value || t.assignees.includes(assignee.value),
+  ),
 )
 const columns = computed(() =>
   (Object.keys(statusLabel) as TaskStatus[]).map((s) => ({
     status: s,
     label: statusLabel[s],
-    items: filtered.value
-      .filter((t) => t.status === s)
-      .sort((x, y) => x.sortOrder - y.sortOrder),
+    items: filtered.value.filter((t) => t.status === s).sort((x, y) => x.sortOrder - y.sortOrder),
   })),
 )
 
@@ -133,12 +135,25 @@ const milestoneName = (id: number) => milestones.find((m) => m.id === id)?.title
           @drop.prevent.stop="onDrop(col.status, t.id)"
         >
           <div class="tasks__title">{{ t.title }}</div>
-          <div class="tasks__assignee" data-test="task-assignee">
-            <el-avatar :size="20" class="tasks__avatar">{{ t.assignee.slice(0, 1) }}</el-avatar>
-            <span>{{ t.assignee }}</span>
-          </div>
+          <el-tooltip :content="assigneeFull(t.assignees)" placement="top" :show-after="300">
+            <div class="tasks__assignee" data-test="task-assignee">
+              <span class="tasks__avatars">
+                <el-avatar
+                  v-for="name in t.assignees.slice(0, 3)"
+                  :key="name"
+                  :size="20"
+                  class="tasks__avatar"
+                >
+                  {{ name.slice(0, 1) }}
+                </el-avatar>
+              </span>
+              <span>{{ assigneeShort(t.assignees) }}</span>
+            </div>
+          </el-tooltip>
           <div class="tasks__meta">
-            <el-tag size="small" :type="priorityTag[t.priority]">{{ priorityLabel[t.priority] }}</el-tag>
+            <el-tag size="small" :type="priorityTag[t.priority]">{{
+              priorityLabel[t.priority]
+            }}</el-tag>
             <span :class="{ tasks__late: t.status !== 'DONE' && t.dueDate <= TODAY }">
               ~{{ t.dueDate.slice(5) }}
             </span>
@@ -161,7 +176,9 @@ const milestoneName = (id: number) => milestones.find((m) => m.id === id)?.title
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="assignee" label="담당" width="90" />
+        <el-table-column label="담당" width="140">
+          <template #default="{ row }">{{ assigneeFull(row.assignees) }}</template>
+        </el-table-column>
         <el-table-column label="기간" width="200">
           <template #default="{ row }">{{ row.startDate }} ~ {{ row.dueDate.slice(5) }}</template>
         </el-table-column>
@@ -245,8 +262,16 @@ const milestoneName = (id: number) => milestones.find((m) => m.id === id)?.title
   color: var(--el-text-color-regular);
   white-space: nowrap;
 }
+.tasks__avatars {
+  display: inline-flex;
+}
 .tasks__avatar {
   font-size: 10px;
+  border: 2px solid var(--el-bg-color);
+  box-sizing: content-box;
+}
+.tasks__avatar + .tasks__avatar {
+  margin-left: -8px;
 }
 .tasks__late {
   color: var(--el-color-danger);

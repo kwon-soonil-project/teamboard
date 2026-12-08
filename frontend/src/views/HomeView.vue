@@ -6,7 +6,7 @@ import { useWorkspaceStore } from '@/stores/workspace'
 import { ME, TODAY, statusLabel, tasks } from '@/mocks/projectData'
 
 // 예시 데이터: 작업 기능에서 GET /me/tasks 로 바꿔 주세요.
-const myTasks = computed(() => tasks.filter((t) => t.assignee === ME && t.status !== 'DONE'))
+const myTasks = computed(() => tasks.filter((t) => t.assignees.includes(ME) && t.status !== 'DONE'))
 
 const system = useSystemStore()
 const workspace = useWorkspaceStore()

@@ -5,6 +5,7 @@ import PageHeader from '@/components/common/PageHeader.vue'
 import {
   TODAY,
   activities,
+  assigneeFull,
   byProject,
   members,
   milestones,
@@ -51,7 +52,9 @@ const recent = computed(() => byProject(activities, projectId.value).slice(0, 5)
         <el-card shadow="never">
           <div class="overview__label">전체 진행률</div>
           <el-progress :percentage="progress" :stroke-width="12" />
-          <div class="overview__sub">작업 {{ projectTasks.length }}개 중 {{ doneCount }}개 완료</div>
+          <div class="overview__sub">
+            작업 {{ projectTasks.length }}개 중 {{ doneCount }}개 완료
+          </div>
         </el-card>
         <el-card v-for="s in countByStatus" :key="s.status" shadow="never">
           <div class="overview__label">{{ s.label }}</div>
@@ -69,7 +72,9 @@ const recent = computed(() => byProject(activities, projectId.value).slice(0, 5)
           <template #header>다가오는 마감</template>
           <el-table :data="upcoming" size="small">
             <el-table-column prop="title" label="작업" />
-            <el-table-column prop="assignee" label="담당" width="80" />
+            <el-table-column label="담당" width="140">
+              <template #default="{ row }">{{ assigneeFull(row.assignees) }}</template>
+            </el-table-column>
             <el-table-column label="마감" width="110">
               <template #default="{ row }">
                 <span :class="{ overview__late: row.dueDate <= TODAY }">{{ row.dueDate }}</span>

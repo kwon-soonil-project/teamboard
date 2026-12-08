@@ -13,7 +13,10 @@ const doc = computed(() => docs.find((d) => d.id === Number(route.params.docId))
 <template>
   <div>
     <template v-if="doc">
-      <PageHeader :title="doc.title" :description="`${doc.author} · ${doc.updatedAt} 수정 · v${doc.version}`">
+      <PageHeader
+        :title="doc.title"
+        :description="`${doc.author} · ${doc.updatedAt} 수정 · v${doc.version}`"
+      >
         <template #actions>
           <el-button @click="$router.push(`/projects/${projectId}/docs`)">목록</el-button>
           <el-button disabled>버전 기록</el-button>

@@ -2,7 +2,15 @@
 import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import PageHeader from '@/components/common/PageHeader.vue'
-import { TODAY, byProject, meetings, milestones, statusLabel, tasks } from '@/mocks/projectData'
+import {
+  TODAY,
+  assigneeShort,
+  byProject,
+  meetings,
+  milestones,
+  statusLabel,
+  tasks,
+} from '@/mocks/projectData'
 
 const route = useRoute()
 const projectId = computed(() => Number(route.params.projectId))
@@ -32,7 +40,7 @@ const days = computed(() => {
   })
 })
 const pct = (date: string, plusDay = 0) =>
-  ((toTime(date) - toTime(range.value.start)) / DAY + plusDay) / days.value.length * 100
+  (((toTime(date) - toTime(range.value.start)) / DAY + plusDay) / days.value.length) * 100
 const barStyle = (start: string, end: string) => ({
   left: `${pct(start)}%`,
   width: `${pct(end, 1) - pct(start)}%`,
@@ -99,11 +107,14 @@ function eventsOn(date: string) {
         <div v-for="t in projectTasks" :key="t.id" class="gantt__row">
           <div class="gantt__name">
             {{ t.title }}
-            <span class="gantt__who">{{ t.assignee }}</span>
+            <span class="gantt__who">{{ assigneeShort(t.assignees) }}</span>
           </div>
           <div class="gantt__track">
             <el-tooltip :content="`${statusLabel[t.status]} · ${t.startDate} ~ ${t.dueDate}`">
-              <div :class="['gantt__bar', `gantt__bar--${t.status}`]" :style="barStyle(t.startDate, t.dueDate)" />
+              <div
+                :class="['gantt__bar', `gantt__bar--${t.status}`]"
+                :style="barStyle(t.startDate, t.dueDate)"
+              />
             </el-tooltip>
           </div>
         </div>
