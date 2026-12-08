@@ -40,6 +40,17 @@ socket.on<{ userId: number }>('MEMBER_REMOVED', (e) => {
   void router.push(teamId ? `/teams/${teamId}` : '/')
 })
 
+// 프로젝트 정보·보관 상태가 바뀌면 다시 읽고, 휴지통으로 가면 팀 홈으로 보냅니다.
+socket.on('PROJECT_UPDATED', () => {
+  void workspace.loadProject(props.projectId)
+})
+socket.on<null>('PROJECT_DELETED', (e) => {
+  const teamId = workspace.currentTeam?.id
+  if (e.actorId !== auth.user?.id) ElMessage.warning('이 프로젝트가 휴지통으로 이동했습니다.')
+  if (teamId) void workspace.loadProjects(teamId)
+  void router.push(teamId ? `/teams/${teamId}` : '/')
+})
+
 const viewers = computed(() =>
   socket.viewers.value.map((v) => {
     const member = members.value.find((m) => m.userId === v.userId)

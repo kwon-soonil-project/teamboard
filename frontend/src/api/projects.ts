@@ -15,8 +15,22 @@ export interface Project {
   createdBy: number
   createdAt: string
   updatedAt: string
-  /** 내 유효 역할. 버튼 숨김에만 쓰고 최종 판단은 서버가 합니다. */
+  /** 내 유효 역할(보관된 프로젝트면 VIEWER). 버튼 숨김에만 쓰고 최종 판단은 서버가 합니다. */
   myRole: ProjectRole
+  /** 실제 멤버 역할. 보관된 프로젝트에서 MANAGER에게 "보관 해제"를 보여 줄 때 씁니다. */
+  memberRole: ProjectRole
+  /** 보관(읽기 전용) */
+  archived: boolean
+}
+
+export interface TrashedProject {
+  id: number
+  name: string
+  deletedAt: string
+  deletedBy: number | null
+  deletedByName: string | null
+  /** 이 시각이 지나면 자동으로 영구 삭제 */
+  purgeAt: string
 }
 
 export interface ProjectMember {
@@ -38,18 +52,34 @@ export interface ProjectPayload {
 }
 
 export const projectsApi = {
-  listInTeam: (teamId: number) =>
-    http.get<Project[]>(`/api/v1/teams/${teamId}/projects`).then((r) => r.data),
+  /** archived=true면 보관된 프로젝트만, 아니면 보관된 것은 빼고 */
+  listInTeam: (teamId: number, archived = false) =>
+    http
+      .get<Project[]>(`/api/v1/teams/${teamId}/projects`, { params: archived ? { archived } : {} })
+      .then((r) => r.data),
   create: (teamId: number, body: ProjectPayload & { name: string }) =>
     http.post<Project>(`/api/v1/teams/${teamId}/projects`, body).then((r) => r.data),
   managerless: (teamId: number) =>
     http
       .get<{ id: number; name: string }[]>(`/api/v1/teams/${teamId}/managerless-projects`)
       .then((r) => r.data),
-  get: (projectId: number) => http.get<Project>(`/api/v1/projects/${projectId}`).then((r) => r.data),
+  get: (projectId: number) =>
+    http.get<Project>(`/api/v1/projects/${projectId}`).then((r) => r.data),
   update: (projectId: number, body: ProjectPayload) =>
     http.patch<Project>(`/api/v1/projects/${projectId}`, body).then((r) => r.data),
+  /** 휴지통으로 보내기 (30일 안에 복구 가능) */
   remove: (projectId: number) => http.delete(`/api/v1/projects/${projectId}`),
+  archive: (projectId: number) =>
+    http.post<Project>(`/api/v1/projects/${projectId}/archive`).then((r) => r.data),
+  unarchive: (projectId: number) =>
+    http.post<Project>(`/api/v1/projects/${projectId}/unarchive`).then((r) => r.data),
+  trash: (teamId: number) =>
+    http.get<TrashedProject[]>(`/api/v1/teams/${teamId}/trash`).then((r) => r.data),
+  restore: (projectId: number) =>
+    http.post<Project>(`/api/v1/projects/${projectId}/restore`).then((r) => r.data),
+  /** 영구 삭제. confirmName에 프로젝트 이름을 똑같이 */
+  purge: (projectId: number, confirmName: string) =>
+    http.post(`/api/v1/projects/${projectId}/purge`, { confirmName }),
 
   members: (projectId: number) =>
     http.get<ProjectMember[]>(`/api/v1/projects/${projectId}/members`).then((r) => r.data),
