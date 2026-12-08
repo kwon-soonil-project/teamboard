@@ -48,4 +48,10 @@ public class TaskUpdateRequest {
 
     @Size(max = 50)
     private List<Long> assigneeIds;
+
+    @Size(max = 20)
+    private List<Long> labelIds;
+
+    @Size(max = 50)
+    private List<Long> documentIds;
 }

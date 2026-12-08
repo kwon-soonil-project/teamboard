@@ -25,6 +25,8 @@ export function demoTaskData(projectId: number) {
       sortOrder: t.sortOrder,
       assigneeIds: t.assignees.map(idOf),
       assignees: t.assignees.map((name) => ({ userId: idOf(name), name, profileImageUrl: null })),
+      labels: [],
+      documents: [],
       createdBy: 1,
       version: 0,
       createdAt: '',

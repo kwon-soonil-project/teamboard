@@ -14,6 +14,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.teamboard.domain.activity.ActivityAction;
 import com.teamboard.domain.activity.ActivityLogService;
+import com.teamboard.domain.document.DocumentRepository;
+import com.teamboard.domain.label.LabelDto;
+import com.teamboard.domain.label.LabelRepository;
 import com.teamboard.domain.milestone.MilestoneRepository;
 import com.teamboard.domain.notification.NotificationRequest;
 import com.teamboard.domain.notification.NotificationService;
@@ -21,6 +24,8 @@ import com.teamboard.domain.notification.NotificationType;
 import com.teamboard.domain.project.ProjectRole;
 import com.teamboard.domain.project.permission.ProjectAccess;
 import com.teamboard.domain.task.dto.AssigneeSummary;
+import com.teamboard.domain.task.dto.LinkedDocument;
+import com.teamboard.domain.task.dto.TaskRefs;
 import com.teamboard.domain.task.dto.TaskCreateRequest;
 import com.teamboard.domain.task.dto.TaskMoveRequest;
 import com.teamboard.domain.task.dto.TaskResponse;
@@ -51,6 +56,8 @@ public class TaskService {
     private final NotificationService notificationService;
     private final AssigneeDirectory assigneeDirectory;
     private final ActivityLogService activityLog;
+    private final LabelRepository labelRepository;
+    private final DocumentRepository documentRepository;
 
     public List<TaskResponse> list(Long projectId, Long userId, TaskSearchCondition condition) {
         projectAccess.require(projectId, userId, ProjectRole.VIEWER);
@@ -103,6 +110,14 @@ public class TaskService {
             checkAssignees(projectId, req.assigneeIds());
             added = task.replaceAssignees(req.assigneeIds());
         }
+        if (req.labelIds() != null) {
+            checkLabels(projectId, req.labelIds());
+            task.replaceLabels(req.labelIds());
+        }
+        if (req.documentIds() != null) {
+            checkDocuments(projectId, req.documentIds());
+            task.replaceDocuments(req.documentIds());
+        }
         taskRepository.saveAndFlush(task);
 
         TaskResponse res = toResponse(task);
@@ -152,6 +167,14 @@ public class TaskService {
         if (req.getAssigneeIds() != null) {
             checkAssignees(projectId, req.getAssigneeIds());
             added = task.replaceAssignees(req.getAssigneeIds());
+        }
+        if (req.getLabelIds() != null) {
+            checkLabels(projectId, req.getLabelIds());
+            task.replaceLabels(req.getLabelIds());
+        }
+        if (req.getDocumentIds() != null) {
+            checkDocuments(projectId, req.getDocumentIds());
+            task.replaceDocuments(req.getDocumentIds());
         }
         flush(task);
 
@@ -212,15 +235,49 @@ public class TaskService {
     }
 
     private TaskResponse toResponse(Task task) {
-        return TaskResponse.from(task, assigneeDirectory.find(task.assigneeIds()));
+        return toResponses(List.of(task)).getFirst();
     }
 
-    /** 담당자 이름을 한 번에 조회해 채웁니다. */
+    /** 담당자 이름·라벨·연결 문서를 한 번에 조회해 채웁니다. */
     private List<TaskResponse> toResponses(List<Task> tasks) {
         Set<Long> userIds = new LinkedHashSet<>();
-        tasks.forEach(t -> userIds.addAll(t.assigneeIds()));
-        var directory = userIds.isEmpty() ? Map.<Long, AssigneeSummary>of() : assigneeDirectory.find(userIds);
-        return tasks.stream().map(t -> TaskResponse.from(t, directory)).toList();
+        Set<Long> labelIds = new LinkedHashSet<>();
+        Set<Long> documentIds = new LinkedHashSet<>();
+        tasks.forEach(t -> {
+            userIds.addAll(t.assigneeIds());
+            labelIds.addAll(t.getLabelIds());
+            documentIds.addAll(t.getDocumentIds());
+        });
+        Map<Long, AssigneeSummary> users = userIds.isEmpty() ? Map.of() : assigneeDirectory.find(userIds);
+        Map<Long, LabelDto.Response> labels = new java.util.HashMap<>();
+        if (!labelIds.isEmpty()) {
+            labelRepository.findAllById(labelIds).forEach(l -> labels.put(l.getId(), LabelDto.Response.from(l)));
+        }
+        Map<Long, LinkedDocument> documents = new java.util.HashMap<>();
+        if (!documentIds.isEmpty()) {
+            documentRepository.findAllById(documentIds).forEach(d -> {
+                if (!d.isDeleted()) {
+                    documents.put(d.getId(), new LinkedDocument(d.getId(), d.getTitle()));
+                }
+            });
+        }
+        TaskRefs refs = new TaskRefs(users, labels, documents);
+        return tasks.stream().map(t -> TaskResponse.from(t, refs)).toList();
+    }
+
+    private void checkLabels(Long projectId, List<Long> ids) {
+        Set<Long> unique = new LinkedHashSet<>(ids);
+        if (unique.contains(null) || labelRepository.findAllByProjectIdAndIdIn(projectId, unique).size() != unique.size()) {
+            throw invalid("labelIds", "이 프로젝트의 라벨만 붙일 수 있습니다.");
+        }
+    }
+
+    private void checkDocuments(Long projectId, List<Long> ids) {
+        for (Long id : new LinkedHashSet<>(ids)) {
+            if (id == null || documentRepository.findByIdAndProjectIdAndDeletedAtIsNull(id, projectId).isEmpty()) {
+                throw invalid("documentIds", "이 프로젝트의 문서만 연결할 수 있습니다.");
+            }
+        }
     }
 
     private Task load(Long projectId, Long taskId) {

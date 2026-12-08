@@ -19,6 +19,9 @@ public final class ProjectEventTypes {
     public static final String MILESTONE_CREATED = "MILESTONE_CREATED";
     public static final String MILESTONE_UPDATED = "MILESTONE_UPDATED";
     public static final String MILESTONE_DELETED = "MILESTONE_DELETED";
+    public static final String LABEL_CREATED = "LABEL_CREATED";
+    public static final String LABEL_UPDATED = "LABEL_UPDATED";
+    public static final String LABEL_DELETED = "LABEL_DELETED";
 
     // 회의
     public static final String MEETING_CREATED = "MEETING_CREATED";
