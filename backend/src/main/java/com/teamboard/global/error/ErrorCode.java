@@ -71,6 +71,9 @@ public enum ErrorCode {
     ATTACHMENT_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "첨부파일은 1개당 20MB까지 올릴 수 있습니다."),
     STORAGE_ERROR(HttpStatus.BAD_GATEWAY, "파일 저장소에 연결하지 못했습니다. 잠시 뒤 다시 시도해 주세요."),
 
+    // 댓글
+    COMMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "댓글을 찾을 수 없습니다."),
+
     // AI 에이전트
     AGENT_NOT_FOUND(HttpStatus.NOT_FOUND, "에이전트를 찾을 수 없습니다."),
     AGENT_KEY_NOT_FOUND(HttpStatus.NOT_FOUND, "API 키를 찾을 수 없습니다."),

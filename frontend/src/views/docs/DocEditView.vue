@@ -17,6 +17,7 @@ import {
   type DocumentDetail,
 } from '@/api/documents'
 import CollabEditor, { type CollabUser } from '@/components/docs/CollabEditor.vue'
+import CommentThread from '@/components/comments/CommentThread.vue'
 import { apiCode, apiMessage } from './docErrors'
 
 const route = useRoute()
@@ -237,6 +238,8 @@ function formatSize(bytes: number) {
         <el-button size="small" :loading="uploading" @click="fileInput?.click()">파일 올리기 (20MB까지)</el-button>
       </template>
     </section>
+
+    <CommentThread class="doc-edit__comments" :project-id="projectId" target-type="DOCUMENT" :target-id="docId" />
   </div>
 </template>
 
@@ -259,7 +262,8 @@ function formatSize(bytes: number) {
 .doc-edit__spacer {
   flex: 1;
 }
-.doc-edit__attachments {
+.doc-edit__attachments,
+.doc-edit__comments {
   margin-top: 24px;
 }
 .doc-edit__size,

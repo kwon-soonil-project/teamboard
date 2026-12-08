@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import PageHeader from '@/components/common/PageHeader.vue'
 import {
@@ -18,6 +18,8 @@ import { projectsApi, type ProjectMember } from '@/api/projects'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { demoTaskData } from '@/mocks/taskDemo'
 import { useProjectSocket } from '@/realtime/useProjectSocket'
+import { commentApi } from '@/api/comments'
+import CommentThread from '@/components/comments/CommentThread.vue'
 import {
   assigneeFull,
   assigneeName,
@@ -28,6 +30,7 @@ import {
 } from '@/utils/taskFormat'
 
 const route = useRoute()
+const router = useRouter()
 const projectId = computed(() => Number(route.params.projectId))
 const workspace = useWorkspaceStore()
 /** 로그인 없이 화면만 볼 때는 API가 실패하면 예시 데이터로 보여 줍니다. */
@@ -94,6 +97,31 @@ socket.on('MILESTONE_UPDATED', () =>
 )
 socket.on('MILESTONE_DELETED', () => load())
 socket.onReconnect(() => load())
+
+// ── 댓글 수(카드의 말풍선)와 작업 상세(댓글) 서랍. 알림의 ?taskId= 로도 열립니다.
+const commentCounts = ref<Record<string, number>>({})
+function loadCommentCounts() {
+  if (demo.value) return
+  commentApi
+    .counts(projectId.value, 'TASK')
+    .then((c) => (commentCounts.value = c))
+    .catch(() => {})
+}
+watch(projectId, loadCommentCounts, { immediate: true })
+socket.on('COMMENT_CREATED', loadCommentCounts)
+socket.on('COMMENT_DELETED', loadCommentCounts)
+
+const openTaskId = computed<number | null>(() => {
+  const raw = Number(route.query.taskId)
+  return Number.isFinite(raw) && raw > 0 ? raw : null
+})
+const openTask = computed(() => tasks.value.find((t) => t.id === openTaskId.value) ?? null)
+function openDetail(id: number | null) {
+  const query = { ...route.query }
+  if (id == null) delete query.taskId
+  else query.taskId = String(id)
+  void router.replace({ query })
+}
 
 const filtered = computed(() =>
   tasks.value.filter((t) => assignee.value === '' || t.assigneeIds.includes(assignee.value)),
@@ -254,6 +282,7 @@ async function create() {
           @dragend="onDragEnd"
           @dragover.prevent.stop="onDragOver(col.status, t.id)"
           @drop.prevent.stop="onDrop(col.status, t.id)"
+          @click="openDetail(t.id)"
         >
           <div class="tasks__title">{{ t.title }}</div>
           <el-tooltip :content="assigneeFull(t.assignees)" placement="top" :show-after="300">
@@ -279,6 +308,9 @@ async function create() {
             <span v-if="t.dueDate" :class="{ tasks__late: isLate(t) }">
               ~{{ t.dueDate.slice(5) }}
             </span>
+            <span v-if="commentCounts[t.id]" class="tasks__comments" data-test="task-comments">
+              댓글 {{ commentCounts[t.id] }}
+            </span>
           </div>
         </el-card>
         <div v-if="!col.items.length" class="tasks__empty">여기로 끌어다 놓기</div>
@@ -286,7 +318,12 @@ async function create() {
     </div>
 
     <el-card v-else shadow="never">
-      <el-table v-loading="loading" :data="filtered" empty-text="작업이 없습니다">
+      <el-table
+        v-loading="loading"
+        :data="filtered"
+        empty-text="작업이 없습니다"
+        @row-click="(row: Task) => openDetail(row.id)"
+      >
         <el-table-column prop="title" label="작업" />
         <el-table-column label="상태" width="100">
           <template #default="{ row }">{{ STATUS_LABEL[row.status as TaskStatus] }}</template>
@@ -311,6 +348,44 @@ async function create() {
         </el-table-column>
       </el-table>
     </el-card>
+
+    <el-drawer
+      :model-value="openTask != null"
+      :title="openTask?.title ?? ''"
+      size="480px"
+      @close="openDetail(null)"
+    >
+      <template v-if="openTask">
+        <el-descriptions :column="1" size="small" border>
+          <el-descriptions-item label="상태">{{
+            STATUS_LABEL[openTask.status]
+          }}</el-descriptions-item>
+          <el-descriptions-item label="우선순위">{{
+            PRIORITY_LABEL[openTask.priority]
+          }}</el-descriptions-item>
+          <el-descriptions-item label="담당자">{{
+            assigneeFull(openTask.assignees) || '미배정'
+          }}</el-descriptions-item>
+          <el-descriptions-item label="기간">
+            <template v-if="openTask.startDate || openTask.dueDate">
+              {{ openTask.startDate ?? '' }} ~ {{ openTask.dueDate ?? '' }}
+            </template>
+            <template v-else>없음</template>
+          </el-descriptions-item>
+          <el-descriptions-item v-if="openTask.milestoneId" label="마일스톤">
+            {{ milestoneName(openTask.milestoneId) }}
+          </el-descriptions-item>
+        </el-descriptions>
+        <p v-if="openTask.description" class="tasks__description">{{ openTask.description }}</p>
+        <CommentThread
+          v-if="!demo"
+          class="tasks__thread"
+          :project-id="projectId"
+          target-type="TASK"
+          :target-id="openTask.id"
+        />
+      </template>
+    </el-drawer>
 
     <el-dialog v-model="dialogOpen" title="새 작업" width="480px">
       <el-form label-width="80px" @submit.prevent="create">
@@ -350,6 +425,17 @@ async function create() {
 </template>
 
 <style scoped>
+.tasks__comments {
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+}
+.tasks__description {
+  white-space: pre-wrap;
+  margin: 12px 0;
+}
+.tasks__thread {
+  margin-top: 20px;
+}
 .tasks__filters {
   display: flex;
   justify-content: space-between;
