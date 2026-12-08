@@ -35,6 +35,7 @@ class HealthControllerTest {
     @DisplayName("그 밖의 API는 인증이 필요하다 (401)")
     void otherApisRequireAuth() throws Exception {
         mockMvc.perform(get("/api/projects"))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
     }
 }
