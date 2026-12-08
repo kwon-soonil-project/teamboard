@@ -1,0 +1,13 @@
+.env
+.DS_Store
+.idea/
+*.iml
+.vscode/*
+!.vscode/extensions.json
+*.log
+
+# backend
+backend/.gradle/
+backend/build/
+backend/bin/
+backend/out/
