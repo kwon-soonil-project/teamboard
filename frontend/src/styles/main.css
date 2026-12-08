@@ -1,0 +1,73 @@
+/*
+ * TeamBoard 공통 스타일 기준.
+ * 화면마다 값을 따로 정하지 말고 아래 변수를 써 주세요.
+ * 색은 Element Plus 변수(--el-color-primary 등)를 그대로 씁니다.
+ */
+:root {
+  /* 레이아웃 크기 */
+  --tb-header-height: 56px;
+  --tb-sidebar-width: 220px;
+  --tb-content-max-width: 1200px;
+
+  /* 간격: 4의 배수만 씁니다 */
+  --tb-space-1: 4px;
+  --tb-space-2: 8px;
+  --tb-space-3: 12px;
+  --tb-space-4: 16px;
+  --tb-space-6: 24px;
+  --tb-space-8: 32px;
+
+  /* 글자 크기 */
+  --tb-font-page-title: 22px;
+  --tb-font-section-title: 16px;
+  --tb-font-body: 14px;
+  --tb-font-caption: 12px;
+
+  /* 모서리 */
+  --tb-radius: 8px;
+
+  /* 배경: 본문 영역은 옅은 회색, 카드·헤더·사이드바는 흰색 */
+  --tb-bg-page: var(--el-bg-color-page);
+  --tb-bg-surface: var(--el-bg-color);
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  height: 100%;
+}
+
+body {
+  font-family:
+    'Pretendard',
+    -apple-system,
+    BlinkMacSystemFont,
+    'Apple SD Gothic Neo',
+    'Malgun Gothic',
+    sans-serif;
+  font-size: var(--tb-font-body);
+  color: var(--el-text-color-primary);
+  background: var(--tb-bg-page);
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+}
+
+/* 본문 영역 공통 여백. 프로젝트 밖 화면(홈·팀)도 이 클래스로 감쌉니다. */
+.page-container {
+  max-width: var(--tb-content-max-width);
+  margin: 0 auto;
+  padding: var(--tb-space-6) var(--tb-space-8);
+}
+
+a {
+  color: var(--el-color-primary);
+  text-decoration: none;
+}
+a:hover {
+  text-decoration: underline;
+}
