@@ -54,6 +54,8 @@ public enum ErrorCode {
     MEETING_INVALID_RESPONSE(HttpStatus.BAD_REQUEST, "참석, 불참, 미정 중 하나로 답해 주세요."),
     MEETING_ATTENDEE_NOT_MEMBER(HttpStatus.BAD_REQUEST, "프로젝트 멤버만 참석자로 넣을 수 있습니다."),
     MEETING_NOT_ATTENDEE(HttpStatus.FORBIDDEN, "이 회의의 참석자가 아닙니다."),
+    MEETING_MINUTES_INVALID(HttpStatus.BAD_REQUEST, "같은 프로젝트의 문서만 회의록으로 연결할 수 있습니다."),
+    MEETING_MINUTES_EXISTS(HttpStatus.CONFLICT, "이미 회의록이 연결돼 있습니다."),
 
     // 작업·마일스톤
     TASK_NOT_FOUND(HttpStatus.NOT_FOUND, "작업을 찾을 수 없습니다."),

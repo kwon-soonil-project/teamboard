@@ -6,6 +6,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -22,13 +23,21 @@ import com.teamboard.domain.meeting.dto.MeetingCreateRequest;
 import com.teamboard.domain.meeting.dto.MeetingDetailResponse;
 import com.teamboard.domain.meeting.dto.MeetingOccurrenceResponse;
 import com.teamboard.domain.meeting.dto.MeetingUpdateRequest;
+import com.teamboard.domain.meeting.dto.MyMeetingResponse;
 import com.teamboard.domain.meeting.recurrence.InvalidRecurrenceException;
 import com.teamboard.domain.meeting.recurrence.RecurrenceRule;
+import com.teamboard.domain.document.DocumentCategory;
+import com.teamboard.domain.document.DocumentDto;
+import com.teamboard.domain.document.DocumentRepository;
+import com.teamboard.domain.document.DocumentService;
 import com.teamboard.domain.meeting.support.MeetingNotifier;
+import com.teamboard.domain.project.ProjectMemberRepository;
+import com.teamboard.domain.project.ProjectRepository;
 import com.teamboard.domain.project.ProjectRole;
 import com.teamboard.domain.project.permission.ProjectAccess;
 import com.teamboard.global.error.ApiException;
 import com.teamboard.global.error.ErrorCode;
+import com.teamboard.domain.user.UserRepository;
 import com.teamboard.global.security.CurrentUser;
 
 import jakarta.persistence.EntityManager;
@@ -52,6 +61,11 @@ public class MeetingService {
     private final ProjectAccess projectAccess;
     private final MeetingNotifier notifier;
     private final EntityManager entityManager;
+    private final DocumentRepository documentRepository;
+    private final DocumentService documentService;
+    private final UserRepository userRepository;
+    private final ProjectMemberRepository projectMemberRepository;
+    private final ProjectRepository projectRepository;
 
     // ===================== 조회 =====================
 
@@ -67,6 +81,33 @@ public class MeetingService {
         return expand(meetings, from, to).stream()
                 .filter(o -> !o.cancelled())
                 .map(o -> MeetingOccurrenceResponse.of(o, me))
+                .toList();
+    }
+
+    /**
+     * 내 회의: 내가 참석자인 모든 프로젝트의 회차 (취소 제외, 지금 멤버인 프로젝트만), 시작 시각 순.
+     */
+    @Transactional(readOnly = true)
+    public List<MyMeetingResponse> myMeetings(LocalDateTime from, LocalDateTime to) {
+        long me = CurrentUser.id();
+        validateRange(from, to);
+        List<Meeting> meetings = new ArrayList<>(meetingRepository.findCandidatesForAttendee(
+                me, from, to, from.minus(MAX_DURATION).toLocalDate()));
+        addMovedMeetings(meetings, meetingRepository.findMeetingIdsWithMovedOccurrencesForAttendee(me, from, to));
+        Set<Long> projectIds = new HashSet<>();
+        meetings.forEach(m -> projectIds.add(m.getProjectId()));
+        if (projectIds.isEmpty()) {
+            return List.of();
+        }
+        Set<Long> memberOf = new HashSet<>();
+        projectMemberRepository.findAllByUserIdAndProjectIdIn(me, projectIds)
+                .forEach(pm -> memberOf.add(pm.getProjectId()));
+        Map<Long, String> projectNames = new HashMap<>();
+        projectRepository.findAllById(memberOf).forEach(p -> projectNames.put(p.getId(), p.getName()));
+        return expand(meetings.stream().filter(m -> memberOf.contains(m.getProjectId())).toList(), from, to).stream()
+                .filter(o -> !o.cancelled())
+                .map(o -> new MyMeetingResponse(projectNames.get(o.meeting().getProjectId()),
+                        MeetingOccurrenceResponse.of(o, me)))
                 .toList();
     }
 
@@ -326,17 +367,84 @@ public class MeetingService {
     }
 
     /**
-     * 회의록 문서 연결. TODO(문서 PR 합친 뒤): 문서가 같은 프로젝트의 것인지 확인하고,
-     * "회의록 만들기"(MEETING 카테고리 문서 생성 후 연결)를 추가합니다.
+     * 회의록 문서 연결·해제. 같은 프로젝트의 지워지지 않은 문서만 연결할 수 있습니다.
+     *
+     * @param occurrence 반복 회의에서 한 회차에만 연결할 때 그 회차의 원래 시작 시각. 없으면 회의(반복 전체)에 연결
+     * @param documentId null 이면 연결을 풉니다
      */
-    public MeetingDetailResponse linkMinutes(long projectId, long meetingId, Long documentId) {
+    public MeetingDetailResponse linkMinutes(long projectId, long meetingId, LocalDateTime occurrence,
+                                             Long documentId) {
         long me = CurrentUser.id();
         projectAccess.require(projectId, me, ProjectRole.EDITOR);
         Meeting meeting = find(projectId, meetingId);
-        meeting.linkMinutes(documentId);
+        if (documentId != null) {
+            documentRepository.findByIdAndProjectIdAndDeletedAtIsNull(documentId, projectId)
+                    .orElseThrow(() -> new ApiException(ErrorCode.MEETING_MINUTES_INVALID));
+        }
+        LocalDateTime target = minutesTarget(meeting, occurrence);
+        setMinutes(meeting, target, documentId);
         flush();
-        notifier.updated(meeting, null, List.of(), false, me);
-        return MeetingDetailResponse.of(meeting, null);
+        notifier.updated(meeting, target, List.of(), false, me);
+        return MeetingDetailResponse.of(meeting, target == null ? null : MeetingOccurrence.of(meeting, target));
+    }
+
+    /**
+     * 회의록 작성: MEETING 카테고리 문서를 회의 정보(일시·장소·참석자·안건)로 채워 만들고 회의에 연결합니다.
+     * 이미 회의록이 연결돼 있으면 409 MEETING_MINUTES_EXISTS (details.documentId).
+     *
+     * @param occurrence 반복 회의면 회의록을 만들 회차. 없으면 첫 회차 기준으로 반복 전체에 연결
+     */
+    public MeetingDetailResponse createMinutes(long projectId, long meetingId, LocalDateTime occurrence) {
+        long me = CurrentUser.id();
+        projectAccess.require(projectId, me, ProjectRole.EDITOR);
+        Meeting meeting = find(projectId, meetingId);
+        LocalDateTime target = minutesTarget(meeting, occurrence);
+        MeetingOccurrence o = MeetingOccurrence.of(meeting, target != null ? target : meeting.getStartAt());
+
+        Long existing = target != null
+                ? meeting.exceptionFor(target).map(MeetingException::getMinutesDocumentId).orElse(null)
+                : meeting.getMinutesDocumentId();
+        if (existing != null
+                && documentRepository.findByIdAndProjectIdAndDeletedAtIsNull(existing, projectId).isPresent()) {
+            throw new ApiException(ErrorCode.MEETING_MINUTES_EXISTS, ErrorCode.MEETING_MINUTES_EXISTS.getMessage(),
+                    Map.of("documentId", existing));
+        }
+
+        String title = MeetingMinutesTemplate.title(o);
+        var doc = documentService.create(projectId, me, new DocumentDto.CreateRequest(title,
+                DocumentCategory.MEETING, null, null, MeetingMinutesTemplate.markdown(o, attendeeNames(meeting))));
+        setMinutes(meeting, target, doc.id());
+        flush();
+        notifier.updated(meeting, target, List.of(), false, me);
+        return MeetingDetailResponse.of(meeting, MeetingOccurrence.of(meeting, o.originalStartAt()));
+    }
+
+    /** 반복 회의에서 회차를 지정했으면 그 회차, 아니면 null(회의 전체). */
+    private LocalDateTime minutesTarget(Meeting meeting, LocalDateTime occurrence) {
+        if (occurrence == null || !meeting.isRecurring()) {
+            return null;
+        }
+        requireOccurrence(meeting, occurrence);
+        return occurrence;
+    }
+
+    private void setMinutes(Meeting meeting, LocalDateTime target, Long documentId) {
+        if (target == null) {
+            meeting.linkMinutes(documentId);
+            return;
+        }
+        MeetingException ex = meeting.exceptionOrCreate(target);
+        ex.linkMinutes(documentId);
+        if (!ex.hasOverrides() && ex.getMinutesDocumentId() == null) {
+            meeting.getExceptions().remove(ex);
+        }
+        entityManager.lock(meeting, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
+    }
+
+    private List<String> attendeeNames(Meeting meeting) {
+        Map<Long, String> names = new HashMap<>();
+        userRepository.findAllById(meeting.attendeeIds()).forEach(u -> names.put(u.getId(), u.getName()));
+        return meeting.attendeeIds().stream().map(id -> names.getOrDefault(id, "사용자 " + id)).toList();
     }
 
     // ===================== 내부 =====================

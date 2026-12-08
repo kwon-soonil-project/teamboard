@@ -20,6 +20,23 @@ vi.mock('@/api/tasks', async (importOriginal) => ({
   },
 }))
 
+vi.mock('@/api/meetings', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/meetings')>()),
+  listMyMeetings: vi.fn<() => Promise<unknown[]>>().mockResolvedValue([
+    {
+      projectName: '캡스톤',
+      meeting: {
+        meetingId: 5,
+        projectId: 3,
+        originalStartAt: '2026-12-10T10:00:00',
+        startAt: '2026-12-10T10:00:00',
+        title: '주간 회의',
+        myResponse: 'ACCEPTED',
+      },
+    },
+  ]),
+}))
+
 import HomeView from '@/views/HomeView.vue'
 
 describe('HomeView', () => {
@@ -45,5 +62,17 @@ describe('HomeView', () => {
     expect(wrapper.text()).toContain('로그인 화면 만들기')
     expect(wrapper.text()).toContain('진행 중')
     expect(wrapper.text()).not.toContain('끝난 작업')
+  })
+  it('다가오는 내 회의를 프로젝트 이름과 함께 보여 준다', async () => {
+    const wrapper = mount(HomeView, {
+      global: { stubs: { RouterLink: { template: '<a><slot /></a>' } } },
+    })
+    await flushPromises()
+
+    const list = wrapper.find('[data-test="my-meetings"]').text()
+    expect(list).toContain('주간 회의')
+    expect(list).toContain('캡스톤')
+    expect(list).toContain('12-10 10:00')
+    expect(list).toContain('참석')
   })
 })
