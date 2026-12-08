@@ -13,7 +13,7 @@ vi.mock('@/api/health', () => ({
 vi.mock('@/api/tasks', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/tasks')>()),
   taskApi: {
-    myTasks: vi.fn().mockResolvedValue([
+    myTasks: vi.fn<() => Promise<unknown[]>>().mockResolvedValue([
       { id: 1, projectId: 3, title: '로그인 화면 만들기', status: 'IN_PROGRESS', dueDate: null },
       { id: 2, projectId: 3, title: '끝난 작업', status: 'DONE', dueDate: null },
     ]),
