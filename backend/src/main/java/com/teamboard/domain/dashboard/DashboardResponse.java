@@ -5,7 +5,6 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
-import com.teamboard.domain.document.DocumentCategory;
 import com.teamboard.domain.meeting.dto.MeetingOccurrenceResponse;
 import com.teamboard.domain.milestone.dto.MilestoneResponse;
 import com.teamboard.domain.project.ProjectRole;
@@ -57,7 +56,7 @@ public record DashboardResponse(
         }
     }
 
-    public record RecentDocument(Long id, String title, DocumentCategory category, Long lastEditorId,
+    public record RecentDocument(Long id, String title, String category, Long lastEditorId,
             String lastEditorName, LocalDateTime updatedAt) {
     }
 }

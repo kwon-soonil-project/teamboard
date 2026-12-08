@@ -35,8 +35,8 @@ public class DocumentController {
 
     /** 문서 목록(평평한 목록, parentId 로 트리 구성). ?category=PLAN&q=검색어 */
     @GetMapping
-    public List<DocumentDto.Summary> list(@PathVariable Long projectId,
-            @RequestParam(required = false) DocumentCategory category,
+    public List<DocumentDto.ListItem> list(@PathVariable Long projectId,
+            @RequestParam(required = false) String category,
             @RequestParam(required = false) String q) {
         return documentService.list(projectId, CurrentUser.id(), category, q);
     }

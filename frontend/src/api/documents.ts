@@ -2,9 +2,11 @@ import { http } from '@/api/http'
 
 /** 문서 기능 REST API (/api/v1/projects/{projectId}/documents ...) */
 
-export type DocumentCategory = 'PLAN' | 'DESIGN' | 'DEV' | 'MEETING' | 'ETC'
+/** 카테고리 코드. 기본 PLAN/DESIGN/DEV/MEETING/ETC 와 팀이 추가한 C1, C2 ... */
+export type DocumentCategory = string
 
-export const CATEGORY_LABELS: Record<DocumentCategory, string> = {
+/** 기본 카테고리 이름. 팀이 바꾼 이름은 categoryApi 로 받습니다. */
+export const CATEGORY_LABELS: Record<string, string> = {
   PLAN: '기획',
   DESIGN: '설계',
   DEV: '개발',
@@ -23,6 +25,10 @@ export interface DocumentSummary {
   createdAt: string
   updatedAt: string
   contentUpdatedAt: string | null
+}
+
+export interface DocumentListItem extends DocumentSummary {
+  commentCount: number
 }
 
 export interface DocumentDetail extends DocumentSummary {
@@ -80,7 +86,7 @@ const base = (projectId: number) => `/api/v1/projects/${projectId}/documents`
 
 export const documentApi = {
   list: (projectId: number, params?: { category?: DocumentCategory; q?: string }) =>
-    http.get<DocumentSummary[]>(base(projectId), { params }).then((r) => r.data),
+    http.get<DocumentListItem[]>(base(projectId), { params }).then((r) => r.data),
   get: (projectId: number, docId: number) =>
     http.get<DocumentDetail>(`${base(projectId)}/${docId}`).then((r) => r.data),
   create: (
@@ -137,13 +143,35 @@ export const documentApi = {
     http.delete(`/api/v1/projects/${projectId}/attachments/${attachmentId}`),
 }
 
-/** 평평한 목록 → 한 단계 트리 */
-export interface DocumentTreeNode extends DocumentSummary {
-  children: DocumentSummary[]
+export interface CategoryOption {
+  code: DocumentCategory
+  name: string
+  builtIn: boolean
+  sortOrder: number
 }
 
-export function buildTree(docs: DocumentSummary[]): DocumentTreeNode[] {
-  const roots = docs.filter((d) => d.parentId === null).map((d) => ({ ...d, children: [] as DocumentSummary[] }))
+/** 팀별 문서 카테고리 */
+export const categoryApi = {
+  listForProject: (projectId: number) =>
+    http.get<CategoryOption[]>(`/api/v1/projects/${projectId}/document-categories`).then((r) => r.data),
+  listForTeam: (teamId: number) =>
+    http.get<CategoryOption[]>(`/api/v1/teams/${teamId}/document-categories`).then((r) => r.data),
+  create: (teamId: number, name: string) =>
+    http.post<CategoryOption>(`/api/v1/teams/${teamId}/document-categories`, { name }).then((r) => r.data),
+  rename: (teamId: number, code: string, name: string) =>
+    http.patch<CategoryOption>(`/api/v1/teams/${teamId}/document-categories/${code}`, { name }).then((r) => r.data),
+}
+
+/** 카테고리 이름 찾기: 팀 목록 → 기본 이름 → 코드 그대로 */
+export function categoryLabel(code: string, options: CategoryOption[] = []): string {
+  return options.find((o) => o.code === code)?.name ?? CATEGORY_LABELS[code] ?? code
+}
+
+/** 평평한 목록 → 한 단계 트리 */
+export type DocumentTreeNode<T extends DocumentSummary = DocumentSummary> = T & { children: T[] }
+
+export function buildTree<T extends DocumentSummary>(docs: T[]): DocumentTreeNode<T>[] {
+  const roots: DocumentTreeNode<T>[] = docs.filter((d) => d.parentId === null).map((d) => ({ ...d, children: [] as T[] }))
   const byId = new Map(roots.map((r) => [r.id, r]))
   for (const d of docs) {
     if (d.parentId === null) continue

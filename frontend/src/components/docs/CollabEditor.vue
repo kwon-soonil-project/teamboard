@@ -30,8 +30,8 @@ export interface CollabUser {
 const emit = defineEmits<{
   /** 접속 상태: connecting / connected / disconnected / denied */
   status: [status: 'connecting' | 'connected' | 'disconnected' | 'denied']
-  /** 지금 이 문서를 보고 있는 사람들 */
-  users: [users: CollabUser[]]
+  /** 지금 이 문서를 보고 있는 사람들 (isSelf: 나) */
+  users: [users: (CollabUser & { isSelf: boolean })[]]
   readOnly: [readOnly: boolean]
 }>()
 
@@ -65,7 +65,12 @@ const provider = shallowRef(
         'users',
         states
           .filter((s) => s.user)
-          .map((s) => ({ clientId: s.clientId, name: s.user.name as string, color: s.user.color as string })),
+          .map((s) => ({
+            clientId: s.clientId,
+            name: s.user.name as string,
+            color: s.user.color as string,
+            isSelf: s.clientId === ydoc.clientID,
+          })),
       )
     },
   }),

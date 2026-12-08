@@ -62,6 +62,7 @@ declare module 'vue' {
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
     TeamAgentsCard: typeof import('./components/team/TeamAgentsCard.vue')['default']
+    TeamDocumentCategoriesCard: typeof import('./components/team/TeamDocumentCategoriesCard.vue')['default']
   }
   export interface GlobalDirectives {
     vLoading: typeof import('element-plus/es')['ElLoadingDirective']
