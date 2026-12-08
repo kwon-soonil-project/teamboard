@@ -1,21 +1,38 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import PageHeader from '@/components/common/PageHeader.vue'
+import { useWorkspaceStore } from '@/stores/workspace'
+import {
+  projectRoleLabel,
+  projectStatusLabel,
+  projectsApi,
+  type ProjectMember,
+} from '@/api/projects'
 import {
   TODAY,
   activities,
   assigneeFull,
   byProject,
-  members,
   milestones,
   statusLabel,
   tasks,
   type TaskStatus,
 } from '@/mocks/projectData'
 
+// 프로젝트 정보·멤버는 실제 API, 진행률·마감·활동은 작업·활동 기능이 붙기 전까지 예시 데이터입니다.
 const route = useRoute()
 const projectId = computed(() => Number(route.params.projectId))
+const workspace = useWorkspaceStore()
+const project = computed(() => workspace.currentProject!)
+const members = ref<ProjectMember[]>([])
+watch(
+  projectId,
+  async (id) => {
+    members.value = await projectsApi.members(id).catch(() => [])
+  },
+  { immediate: true },
+)
 
 const projectTasks = computed(() => byProject(tasks, projectId.value))
 const doneCount = computed(() => projectTasks.value.filter((t) => t.status === 'DONE').length)
@@ -43,7 +60,16 @@ const recent = computed(() => byProject(activities, projectId.value).slice(0, 5)
 
 <template>
   <div>
-    <PageHeader title="개요" description="진행률, 상태별 작업 수, 다가오는 마감, 최근 활동" />
+    <PageHeader :title="project.name" :description="project.description ?? undefined" />
+
+    <el-descriptions :column="4" border class="overview__info">
+      <el-descriptions-item label="상태">{{ projectStatusLabel[project.status] }}</el-descriptions-item>
+      <el-descriptions-item label="내 역할">
+        <span data-test="my-role">{{ projectRoleLabel[project.myRole] }}</span>
+      </el-descriptions-item>
+      <el-descriptions-item label="시작일">{{ project.startDate ?? '-' }}</el-descriptions-item>
+      <el-descriptions-item label="종료일">{{ project.endDate ?? '-' }}</el-descriptions-item>
+    </el-descriptions>
 
     <el-empty v-if="!projectTasks.length" description="이 프로젝트에는 예시 데이터가 없습니다" />
 
@@ -95,10 +121,10 @@ const recent = computed(() => byProject(activities, projectId.value).slice(0, 5)
         <el-card shadow="never">
           <template #header>팀원</template>
           <ul class="overview__members">
-            <li v-for="m in members" :key="m.id">
-              <el-avatar :size="28">{{ m.name.slice(0, 1) }}</el-avatar>
+            <li v-for="m in members" :key="m.userId">
+              <el-avatar :size="28">{{ (m.name ?? '?').slice(0, 1) }}</el-avatar>
               <span>{{ m.name }}</span>
-              <span class="overview__sub">{{ m.role }}</span>
+              <span class="overview__sub">{{ projectRoleLabel[m.role] }}</span>
             </li>
           </ul>
         </el-card>
@@ -108,6 +134,9 @@ const recent = computed(() => byProject(activities, projectId.value).slice(0, 5)
 </template>
 
 <style scoped>
+.overview__info {
+  margin-bottom: var(--tb-space-4);
+}
 .overview__stats {
   display: grid;
   grid-template-columns: 2fr repeat(4, 1fr) 1.5fr;
