@@ -1,8 +1,12 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { computed, onMounted } from 'vue'
 import PageHeader from '@/components/common/PageHeader.vue'
 import { useSystemStore, type ServiceState } from '@/stores/system'
 import { useWorkspaceStore } from '@/stores/workspace'
+import { ME, TODAY, statusLabel, tasks } from '@/mocks/projectData'
+
+// 예시 데이터: 작업 기능에서 GET /me/tasks 로 바꿔 주세요.
+const myTasks = computed(() => tasks.filter((t) => t.assignee === ME && t.status !== 'DONE'))
 
 const system = useSystemStore()
 const workspace = useWorkspaceStore()
@@ -33,7 +37,16 @@ onMounted(() => system.check())
 
       <el-card shadow="never">
         <template #header>내게 배정된 작업</template>
-        <el-empty description="작업 기능에서 채울 자리입니다" :image-size="60" />
+        <el-empty v-if="!myTasks.length" description="배정된 작업이 없습니다" :image-size="60" />
+        <ul v-else class="home__list">
+          <li v-for="t in myTasks" :key="t.id">
+            <RouterLink :to="`/projects/${t.projectId}/tasks`">{{ t.title }}</RouterLink>
+            <el-tag size="small" class="home__tag">{{ statusLabel[t.status] }}</el-tag>
+            <span :class="['home__due', { 'home__due--late': t.dueDate <= TODAY }]">
+              ~{{ t.dueDate.slice(5) }}
+            </span>
+          </li>
+        </ul>
       </el-card>
     </div>
 
@@ -71,6 +84,17 @@ onMounted(() => system.check())
   margin: 0;
   padding-left: var(--tb-space-4);
   line-height: 2;
+}
+.home__tag {
+  margin-left: var(--tb-space-2);
+}
+.home__due {
+  margin-left: var(--tb-space-2);
+  color: var(--el-text-color-secondary);
+  font-size: var(--tb-font-caption);
+}
+.home__due--late {
+  color: var(--el-color-danger);
 }
 .home__status {
   margin-top: var(--tb-space-6);
