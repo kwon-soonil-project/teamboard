@@ -13,6 +13,10 @@ vi.mock('@/api/notifications', () => ({
 }))
 
 const handlers: Record<string, (body: unknown) => void> = {}
+vi.mock('@/realtime/push', () => ({
+  registerPush: vi.fn<() => Promise<boolean>>().mockResolvedValue(true),
+  unregisterPush: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
+}))
 vi.mock('@/realtime/client', () => ({
   subscribe: vi.fn<(dest: string, h: (body: unknown) => void) => () => void>((dest, h) => {
     handlers[dest] = h
@@ -34,6 +38,7 @@ function notification(id: number, extra: Partial<AppNotification> = {}): AppNoti
     message: `알림 ${id}`,
     read: false,
     createdAt: '2026-12-08T14:00:00',
+    link: '/projects/3/tasks?taskId=9',
     ...extra,
   }
 }
@@ -53,6 +58,27 @@ describe('notification store', () => {
     expect(store.unreadCount).toBe(3)
   })
 
+  it('브라우저 알림 안내는 권한을 묻지 않았을 때만, 나중에를 누르면 다시 안 보인다', () => {
+    localStorage.clear()
+    const store = useNotificationStore()
+    store.browserPermission = 'default'
+    expect(store.showPermissionPrompt).toBe(true)
+    store.dismissPermissionPrompt()
+    expect(store.showPermissionPrompt).toBe(false)
+    expect(useNotificationStore().showPermissionPrompt).toBe(false)
+
+    setActivePinia(createPinia())
+    const again = useNotificationStore()
+    again.browserPermission = 'default'
+    expect(again.showPermissionPrompt).toBe(false) // localStorage 에 기억
+
+    localStorage.clear()
+    setActivePinia(createPinia())
+    const granted = useNotificationStore()
+    granted.browserPermission = 'granted'
+    expect(granted.showPermissionPrompt).toBe(false)
+  })
+
   it('읽음·모두 읽음', async () => {
     const store = useNotificationStore()
     store.items = [notification(1), notification(2)]
@@ -66,9 +92,8 @@ describe('notification store', () => {
     expect(store.items.every((n) => n.read)).toBe(true)
   })
 
-  it('알림 대상 화면 경로', () => {
+  it('알림 대상 화면 경로는 서버가 준 link 를 쓴다', () => {
     expect(notificationLink(notification(1))).toBe('/projects/3/tasks?taskId=9')
-    expect(notificationLink(notification(1, { targetType: 'DOCUMENT' }))).toBe('/projects/3/docs/9')
-    expect(notificationLink(notification(1, { projectId: null }))).toBeNull()
+    expect(notificationLink(notification(1, { link: '/' }))).toBe('/')
   })
 })

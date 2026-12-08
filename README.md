@@ -103,7 +103,11 @@ notificationService.send(new NotificationRequest(assigneeIds, NotificationType.T
         projectId, "TASK", task.getId(), "'" + task.getTitle() + "' 작업에 배정되었습니다.", actorId));
 ```
 
-**회의 30분 전 알림** — 회의 기능이 `MeetingReminderSource` 빈을 구현하면 1분마다 도는 스케줄러가 회차별로 한 번 보냅니다.
+**예약 알림** — 회의 시작 30분 전(1분마다 확인, 회차별 한 번), 작업 마감 하루 전(9~21시 매 정각 확인, 담당자에게 한 번).
+
+**알림이 가는 길** — 사이트가 열려 있으면 STOMP 로 바로 가고(탭이 가려져 있으면 브라우저 알림), 닫혀 있으면 등록한 기기로 Web Push 가 갑니다. 어느 쪽이든 알림함에 남습니다. 알림을 눌렀을 때 열 화면은 서버의 `NotificationLinks` 가 정합니다.
+
+**Web Push 설정** — VAPID 키를 `WEBPUSH_PUBLIC_KEY`·`WEBPUSH_PRIVATE_KEY`(base64url)로 주지 않으면 서버가 처음 한 번 만들어 DB(`web_push_vapid_keys`)에 둡니다. 운영에서는 키를 고정하고 `WEBPUSH_SUBJECT`(예: `mailto:운영자 메일`)를 설정하세요. 브라우저 푸시는 HTTPS(또는 localhost)에서만 동작합니다.
 
 **프론트** — 프로젝트 화면에서 `useProjectSocket(projectId)` 로 이벤트(`on('TASK_UPDATED', ...)`)와 접속자(`viewers`)를 받습니다. 실시간 연결은 로그인 스토어가 로그인·로그아웃 때 알아서 켜고 끕니다.
 

@@ -45,6 +45,12 @@ teamboard:
     refresh-token-ttl: ${JWT_REFRESH_TTL:14d}
     # 리프레시 토큰 쿠키의 Secure 속성. HTTPS 로 배포하면 true.
     refresh-cookie-secure: ${JWT_REFRESH_COOKIE_SECURE:false}
+  webpush:
+    # 브라우저 알림(Web Push) VAPID 키. 비우면 서버가 처음 한 번 만들어 DB 에 둡니다. 운영에서는 고정하세요.
+    public-key: ${WEBPUSH_PUBLIC_KEY:}
+    private-key: ${WEBPUSH_PRIVATE_KEY:}
+    subject: ${WEBPUSH_SUBJECT:mailto:admin@teamboard.local}
+    enabled: ${WEBPUSH_ENABLED:true}
   notification:
     meeting-reminder:
       enabled: ${MEETING_REMINDER_ENABLED:true}
