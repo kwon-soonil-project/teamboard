@@ -90,6 +90,7 @@ class ActivityApiTest {
                 VALUES (30, 51, 'EDITOR', NOW(6), NOW(6)), (30, 52, 'EDITOR', NOW(6), NOW(6))
                 """);
         jdbc.update("DELETE FROM activity_logs WHERE project_id = ?", PROJECT);
+        jdbc.update("DELETE FROM comments WHERE project_id = ?", PROJECT);
         jdbc.update("DELETE FROM tasks WHERE project_id = ?", PROJECT);
 
         roles.clear();
@@ -207,5 +208,21 @@ class ActivityApiTest {
                 .andExpect(jsonPath("$.items[0].targetTitle").value("대시보드"));
         call(OUTSIDER, get("/api/v1/activities")).andExpect(jsonPath("$.items", hasSize(0)));
         call(OUTSIDER, get("/api/v1/projects/{p}/activities", PROJECT)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("작업에 댓글을 달면 그 작업을 대상으로 한 활동이 남는다")
+    void commentOnTask() throws Exception {
+        String created = json(EDITOR, post("/api/v1/projects/{p}/tasks", PROJECT), "{\"title\":\"리뷰 대상\"}");
+        long taskId = ((Number) JsonPath.read(created, "$.id")).longValue();
+        json(AGENT, post("/api/v1/projects/{p}/comments", PROJECT),
+                "{\"targetType\":\"TASK\",\"targetId\":" + taskId + ",\"content\":\"확인했습니다\"}");
+
+        call(EDITOR, get("/api/v1/projects/{p}/activities?targetType=TASK&targetId=" + taskId, PROJECT))
+                .andExpect(jsonPath("$.items", hasSize(2)))
+                .andExpect(jsonPath("$.items[0].action").value("TASK_COMMENTED"))
+                .andExpect(jsonPath("$.items[0].summary").value("작업에 댓글을 남겼습니다"))
+                .andExpect(jsonPath("$.items[0].targetTitle").value("리뷰 대상"))
+                .andExpect(jsonPath("$.items[0].actor.accountType").value("AGENT"));
     }
 }

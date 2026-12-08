@@ -12,6 +12,8 @@ import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.teamboard.domain.activity.ActivityAction;
+import com.teamboard.domain.activity.ActivityLogService;
 import com.teamboard.domain.comment.CommentTargets.Target;
 import com.teamboard.domain.comment.dto.CommentDtos.CommentDeleted;
 import com.teamboard.domain.comment.dto.CommentDtos.CommentResponse;
@@ -51,6 +53,7 @@ public class CommentService {
     private final UserRepository userRepository;
     private final ProjectEventPublisher eventPublisher;
     private final NotificationService notificationService;
+    private final ActivityLogService activityLog;
 
     /** 대상의 댓글을 최상위 댓글 오래된 순, 각 답글을 replies 에 담아 돌려줍니다. */
     public List<CommentResponse> list(Long projectId, Long userId, CommentTargetType type, Long targetId) {
@@ -121,6 +124,8 @@ public class CommentService {
 
         CommentResponse res = toResponse(comment);
         eventPublisher.publish(projectId, ProjectEventTypes.COMMENT_CREATED, comment.getId(), null, userId, res);
+        activityLog.record(projectId, userId, target.type() == CommentTargetType.TASK
+                ? ActivityAction.TASK_COMMENTED : ActivityAction.DOCUMENT_COMMENTED, target.id(), target.title(), null);
 
         String actor = name(res.author());
         notifyMentioned(comment, target, mentioned, actor, userId);

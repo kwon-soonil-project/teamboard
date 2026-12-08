@@ -14,6 +14,8 @@ public enum ActivityAction {
     TASK_UPDATED(ActivityTargetType.TASK, true),
     TASK_STATUS_CHANGED(ActivityTargetType.TASK, false),
     TASK_DELETED(ActivityTargetType.TASK, false),
+    /** 작업에 댓글 (targetId 는 작업 id) */
+    TASK_COMMENTED(ActivityTargetType.TASK, false),
 
     MILESTONE_CREATED(ActivityTargetType.MILESTONE, false),
     MILESTONE_UPDATED(ActivityTargetType.MILESTONE, true),
@@ -26,6 +28,8 @@ public enum ActivityAction {
     DOCUMENT_EDITED(ActivityTargetType.DOCUMENT, true),
     DOCUMENT_MOVED(ActivityTargetType.DOCUMENT, true),
     DOCUMENT_DELETED(ActivityTargetType.DOCUMENT, false),
+    /** 문서에 댓글 (targetId 는 문서 id) */
+    DOCUMENT_COMMENTED(ActivityTargetType.DOCUMENT, false),
 
     MEETING_CREATED(ActivityTargetType.MEETING, false),
     MEETING_UPDATED(ActivityTargetType.MEETING, true),

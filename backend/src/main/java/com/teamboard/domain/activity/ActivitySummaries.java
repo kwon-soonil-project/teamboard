@@ -22,6 +22,7 @@ final class ActivitySummaries {
             case TASK_STATUS_CHANGED -> "작업 상태를 " + TASK_STATUS.getOrDefault(detail, "'" + detail + "'(으)로")
                     + " 바꿨습니다";
             case TASK_DELETED -> "작업을 삭제했습니다";
+            case TASK_COMMENTED -> "작업에 댓글을 남겼습니다";
             case MILESTONE_CREATED -> "마일스톤을 만들었습니다";
             case MILESTONE_UPDATED -> "마일스톤을 수정했습니다";
             case MILESTONE_DELETED -> "마일스톤을 삭제했습니다";
@@ -30,6 +31,7 @@ final class ActivitySummaries {
             case DOCUMENT_EDITED -> "문서를 편집했습니다";
             case DOCUMENT_MOVED -> "문서 위치를 옮겼습니다";
             case DOCUMENT_DELETED -> "문서를 삭제했습니다";
+            case DOCUMENT_COMMENTED -> "문서에 댓글을 남겼습니다";
             case MEETING_CREATED -> "회의를 등록했습니다";
             case MEETING_UPDATED -> withDetail("회의를 수정했습니다", detail);
             case MEETING_CANCELLED -> withDetail("회의를 취소했습니다", detail);
