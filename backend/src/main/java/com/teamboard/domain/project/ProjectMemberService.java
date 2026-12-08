@@ -8,6 +8,8 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.teamboard.domain.activity.ActivityAction;
+import com.teamboard.domain.activity.ActivityLogService;
 import com.teamboard.domain.project.ProjectDtos.ProjectMemberResponse;
 import com.teamboard.domain.project.event.ProjectMemberChangedEvent;
 import com.teamboard.domain.project.permission.ProjectAccess;
@@ -38,16 +40,18 @@ public class ProjectMemberService {
     private final TeamAccess teamAccess;
     private final UserLookup userLookup;
     private final ApplicationEventPublisher events;
+    private final ActivityLogService activityLog;
 
     public ProjectMemberService(ProjectRepository projectRepository, ProjectMemberRepository projectMemberRepository,
             ProjectAccess projectAccess, TeamAccess teamAccess, UserLookup userLookup,
-            ApplicationEventPublisher events) {
+            ApplicationEventPublisher events, ActivityLogService activityLog) {
         this.projectRepository = projectRepository;
         this.projectMemberRepository = projectMemberRepository;
         this.projectAccess = projectAccess;
         this.teamAccess = teamAccess;
         this.userLookup = userLookup;
         this.events = events;
+        this.activityLog = activityLog;
     }
 
     @Transactional(readOnly = true)
@@ -89,6 +93,8 @@ public class ProjectMemberService {
         } else {
             projectMemberRepository.save(new ProjectMember(projectId, targetUserId, role));
         }
+        recordMember(projectId, actorId, existing.isPresent() ? ActivityAction.MEMBER_ROLE_CHANGED
+                : ActivityAction.MEMBER_ADDED, targetUserId, role.name());
         events.publishEvent(new ProjectMemberChangedEvent(projectId, targetUserId, role, actorId));
     }
 
@@ -104,6 +110,8 @@ public class ProjectMemberService {
             requireAnotherManager(projectId);
         }
         projectMemberRepository.delete(member);
+        recordMember(projectId, actorId, actorId.equals(targetUserId) ? ActivityAction.MEMBER_LEFT
+                : ActivityAction.MEMBER_REMOVED, targetUserId, null);
         events.publishEvent(new ProjectMemberChangedEvent(projectId, targetUserId, null, actorId));
     }
 
@@ -115,6 +123,7 @@ public class ProjectMemberService {
         for (ProjectMember member : projectMemberRepository.findAllByUserIdAndProjectIdIn(event.userId(),
                 projectIds)) {
             projectMemberRepository.delete(member);
+            recordMember(member.getProjectId(), event.actorId(), ActivityAction.MEMBER_REMOVED, event.userId(), null);
             events.publishEvent(new ProjectMemberChangedEvent(member.getProjectId(), event.userId(), null,
                     event.actorId()));
         }
@@ -133,6 +142,11 @@ public class ProjectMemberService {
         }
         // 일반 규칙과 같은 응답(404/403)을 주기 위해 다시 확인합니다.
         projectAccess.require(project.getId(), actorId, ProjectRole.MANAGER);
+    }
+
+    private void recordMember(Long projectId, Long actorId, ActivityAction action, Long userId, String detail) {
+        String name = userLookup.find(userId).map(UserSummary::name).orElse(null);
+        activityLog.record(projectId, actorId, action, userId, name, detail);
     }
 
     private void requireAnotherManager(Long projectId) {

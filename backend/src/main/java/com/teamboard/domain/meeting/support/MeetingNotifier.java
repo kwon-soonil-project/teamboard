@@ -10,6 +10,8 @@ import java.util.Set;
 
 import org.springframework.stereotype.Component;
 
+import com.teamboard.domain.activity.ActivityAction;
+import com.teamboard.domain.activity.ActivityLogService;
 import com.teamboard.domain.meeting.Meeting;
 import com.teamboard.domain.notification.NotificationRequest;
 import com.teamboard.domain.notification.NotificationService;
@@ -34,10 +36,12 @@ public class MeetingNotifier {
 
     private final ProjectEventPublisher events;
     private final NotificationService notifications;
+    private final ActivityLogService activityLog;
 
     /** 회의 등록: 참석자 전원에게 MEETING_INVITED. */
     public void created(Meeting m, long actorId) {
         publish(m, ProjectEventTypes.MEETING_CREATED, null, actorId);
+        record(m, ActivityAction.MEETING_CREATED, null, actorId);
         notify(m, m.attendeeIds(), NotificationType.MEETING_INVITED,
                 "'" + m.getTitle() + "' 회의에 초대됐어요 (" + WHEN.format(m.getStartAt()) + ").", actorId);
     }
@@ -52,6 +56,7 @@ public class MeetingNotifier {
     public void updated(Meeting m, LocalDateTime occurrence, Collection<Long> invited, boolean scheduleChanged,
                         long actorId) {
         publish(m, ProjectEventTypes.MEETING_UPDATED, occurrence, actorId);
+        record(m, ActivityAction.MEETING_UPDATED, occurrence == null ? null : WHEN.format(occurrence) + " 회차", actorId);
         notifyChanges(m, occurrence, invited, scheduleChanged, actorId);
     }
 
@@ -59,6 +64,7 @@ public class MeetingNotifier {
     public void split(Meeting original, Meeting created, Collection<Long> invited, boolean scheduleChanged,
                       long actorId) {
         publish(original, ProjectEventTypes.MEETING_UPDATED, null, actorId);
+        record(original, ActivityAction.MEETING_UPDATED, null, actorId);
         publish(created, ProjectEventTypes.MEETING_CREATED, null, actorId);
         notifyChanges(created, null, invited, scheduleChanged, actorId);
     }
@@ -73,6 +79,9 @@ public class MeetingNotifier {
     public void cancelled(Meeting m, LocalDateTime occurrence, boolean following, Collection<Long> attendeeIds,
                           boolean removed, long actorId) {
         publish(m, removed ? ProjectEventTypes.MEETING_DELETED : ProjectEventTypes.MEETING_UPDATED, occurrence,
+                actorId);
+        record(m, removed ? ActivityAction.MEETING_DELETED : ActivityAction.MEETING_CANCELLED,
+                occurrence == null ? null : WHEN.format(occurrence) + (following ? " 회차부터 이후 모두" : " 회차"),
                 actorId);
         String message = occurrence == null
                 ? "'" + m.getTitle() + "' 회의가 취소됐어요."
@@ -110,6 +119,10 @@ public class MeetingNotifier {
                 ? Map.of("meetingId", m.getId())
                 : Map.of("meetingId", m.getId(), "occurrence", occurrence.toString());
         events.publish(m.getProjectId(), type, m.getId(), m.getVersion(), actorId, payload);
+    }
+
+    private void record(Meeting m, ActivityAction action, String detail, long actorId) {
+        activityLog.record(m.getProjectId(), actorId, action, m.getId(), m.getTitle(), detail);
     }
 
     private void notify(Meeting m, Collection<Long> recipients, NotificationType type, String message, long actorId) {

@@ -9,6 +9,8 @@ import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.teamboard.domain.activity.ActivityAction;
+import com.teamboard.domain.activity.ActivityLogService;
 import com.teamboard.domain.document.Document;
 import com.teamboard.domain.document.DocumentRepository;
 import com.teamboard.domain.document.DocumentService;
@@ -30,6 +32,7 @@ public class CollabInternalService {
     private final DocumentRevisionService revisionService;
     private final ProjectAccess projectAccess;
     private final ProjectEventPublisher eventPublisher;
+    private final ActivityLogService activityLog;
 
     /** 접속권 서명·만료, 문서 이름, 현재 프로젝트 역할을 확인합니다. VIEWER 는 읽기 전용. */
     public Optional<CollabInternalDto.AuthResponse> authenticate(String token, String documentName) {
@@ -69,5 +72,9 @@ public class CollabInternalService {
         Document updated = documentRepository.findById(docId).orElseThrow();
         eventPublisher.publish(doc.getProjectId(), ProjectEventTypes.DOCUMENT_UPDATED, docId, updated.getVersion(),
                 lastEditor, DocumentService.summaryPayload(updated));
+        if (lastEditor != null) {
+            activityLog.record(doc.getProjectId(), lastEditor, ActivityAction.DOCUMENT_EDITED, docId,
+                    updated.getTitle(), null);
+        }
     }
 }

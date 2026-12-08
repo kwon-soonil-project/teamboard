@@ -7,6 +7,8 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.teamboard.domain.activity.ActivityAction;
+import com.teamboard.domain.activity.ActivityLogService;
 import com.teamboard.domain.project.ProjectDtos.CreateProjectRequest;
 import com.teamboard.domain.project.ProjectDtos.ManagerlessProject;
 import com.teamboard.domain.project.ProjectDtos.ProjectResponse;
@@ -29,13 +31,15 @@ public class ProjectService {
     private final ProjectMemberRepository projectMemberRepository;
     private final ProjectAccess projectAccess;
     private final TeamAccess teamAccess;
+    private final ActivityLogService activityLog;
 
     public ProjectService(ProjectRepository projectRepository, ProjectMemberRepository projectMemberRepository,
-            ProjectAccess projectAccess, TeamAccess teamAccess) {
+            ProjectAccess projectAccess, TeamAccess teamAccess, ActivityLogService activityLog) {
         this.projectRepository = projectRepository;
         this.projectMemberRepository = projectMemberRepository;
         this.projectAccess = projectAccess;
         this.teamAccess = teamAccess;
+        this.activityLog = activityLog;
     }
 
     /** 프로젝트를 만들고 만든 사람을 MANAGER로 넣습니다. (팀 OWNER·ADMIN만 호출) */
@@ -44,6 +48,8 @@ public class ProjectService {
         Project project = projectRepository.save(new Project(teamId, request.name().strip(), request.description(),
                 request.startDate(), request.endDate(), userId));
         projectMemberRepository.save(new ProjectMember(project.getId(), userId, ProjectRole.MANAGER));
+        activityLog.record(project.getId(), userId, ActivityAction.PROJECT_CREATED, project.getId(), project.getName(),
+                null);
         return ProjectResponse.of(project, ProjectRole.MANAGER);
     }
 
@@ -83,6 +89,7 @@ public class ProjectService {
             validatePeriod(start, end);
             project.changePeriod(start, end);
         }
+        activityLog.record(projectId, userId, ActivityAction.PROJECT_UPDATED, projectId, project.getName(), null);
         return ProjectResponse.of(project, role);
     }
 
