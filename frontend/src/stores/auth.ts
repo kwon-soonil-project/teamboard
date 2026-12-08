@@ -2,6 +2,7 @@ import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import * as authApi from '@/api/auth'
 import type { LoginPayload, SignupPayload, TokenResponse, User } from '@/api/auth'
+import { startRealtime, stopRealtime } from '@/realtime/session'
 
 /**
  * 로그인 상태.
@@ -21,11 +22,13 @@ export const useAuthStore = defineStore('auth', () => {
   function apply(res: TokenResponse) {
     accessToken.value = res.accessToken
     user.value = res.user
+    startRealtime() // 이미 연결돼 있으면 아무것도 하지 않습니다.
   }
 
   function clear() {
     accessToken.value = null
     user.value = null
+    void stopRealtime()
   }
 
   async function login(payload: LoginPayload) {
