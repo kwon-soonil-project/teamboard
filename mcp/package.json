@@ -1,0 +1,26 @@
+{
+  "name": "teamboard-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "TeamBoard MCP 서버: AI 에이전트가 TeamBoard API 를 도구로 쓰게 해 줍니다",
+  "type": "module",
+  "bin": {
+    "teamboard-mcp": "src/index.ts"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/index.ts",
+    "type-check": "tsc --noEmit",
+    "test": "node --test test/*.test.ts"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "typescript": "~6.0.0"
+  }
+}
