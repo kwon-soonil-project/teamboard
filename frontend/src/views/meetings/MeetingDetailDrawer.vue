@@ -1,8 +1,12 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { errorMessage } from '@/api/http'
+import { projectsApi, type ProjectMember } from '@/api/projects'
+import { documentApi, type DocumentSummary } from '@/api/documents'
 import {
+  RESPONSE_LABEL,
+  formatMeetingTime,
   deleteMeeting,
   getMeeting,
   linkMinutes,
@@ -21,16 +25,15 @@ const emit = defineEmits<{
   edit: [payload: { detail: MeetingDetail; scope?: EditScope; occurrence?: string }]
 }>()
 
-const RESPONSE_LABEL: Record<AttendeeResponse, string> = {
-  PENDING: '응답 전',
-  ACCEPTED: '참석',
-  DECLINED: '불참',
-  TENTATIVE: '미정',
-}
-
 const detail = ref<MeetingDetail | null>(null)
 const scope = ref<EditScope>('THIS')
 const minutesId = ref<number | undefined>()
+const members = ref<ProjectMember[]>([])
+const docs = ref<DocumentSummary[]>([])
+const memberName = computed(() => {
+  const map = new Map(members.value.map((m) => [m.userId, m.name ?? m.email]))
+  return (userId: number) => map.get(userId) ?? `사용자 ${userId}`
+})
 
 async function load() {
   if (!props.target) return
@@ -46,6 +49,14 @@ watch(visible, (open) => {
   if (open) {
     scope.value = 'THIS'
     load()
+    projectsApi
+      .members(props.projectId)
+      .then((r) => (members.value = r))
+      .catch(() => undefined)
+    documentApi
+      .list(props.projectId)
+      .then((r) => (docs.value = r))
+      .catch(() => undefined)
   }
 })
 
@@ -102,8 +113,8 @@ async function saveMinutes() {
       <h3 data-test="detail-title">{{ detail.occurrence?.title ?? detail.title }}</h3>
       <el-descriptions :column="1" border>
         <el-descriptions-item label="시간">
-          {{ detail.occurrence?.startAt ?? detail.startAt }} ~
-          {{ detail.occurrence?.endAt ?? detail.endAt }}
+          {{ formatMeetingTime(detail.occurrence?.startAt ?? detail.startAt) }} ~
+          {{ formatMeetingTime(detail.occurrence?.endAt ?? detail.endAt) }}
         </el-descriptions-item>
         <el-descriptions-item label="장소">{{
           detail.occurrence?.location ?? detail.location
@@ -122,7 +133,7 @@ async function saveMinutes() {
       <h4>참석자</h4>
       <ul>
         <li v-for="a in detail.attendees" :key="a.userId">
-          사용자 {{ a.userId }}: {{ RESPONSE_LABEL[a.response] }}
+          {{ memberName(a.userId) }}: {{ RESPONSE_LABEL[a.response] }}
         </li>
       </ul>
       <el-button-group>
@@ -132,7 +143,16 @@ async function saveMinutes() {
       </el-button-group>
 
       <h4>회의록 문서</h4>
-      <el-input-number v-model="minutesId" :min="1" placeholder="문서 id" />
+      <el-select
+        v-model="minutesId"
+        clearable
+        filterable
+        placeholder="문서를 고르세요"
+        style="width: 260px"
+        data-test="minutes-doc"
+      >
+        <el-option v-for="d in docs" :key="d.id" :label="d.title" :value="d.id" />
+      </el-select>
       <el-button style="margin-left: 8px" @click="saveMinutes">연결</el-button>
 
       <h4>수정·취소</h4>

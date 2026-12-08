@@ -19,6 +19,18 @@ export interface Recurrence {
   rrule?: string
 }
 
+export const RESPONSE_LABEL: Record<AttendeeResponse, string> = {
+  PENDING: '응답 전',
+  ACCEPTED: '참석',
+  DECLINED: '불참',
+  TENTATIVE: '미정',
+}
+
+/** '2026-12-10T14:00:00' → '2026-12-10 14:00' */
+export function formatMeetingTime(value: LocalDateTime | null | undefined): string {
+  return value ? value.replace('T', ' ').slice(0, 16) : ''
+}
+
 /** 목록·캘린더용 회차 한 개 */
 export interface MeetingOccurrence {
   meetingId: number

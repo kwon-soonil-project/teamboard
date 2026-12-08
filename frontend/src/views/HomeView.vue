@@ -1,16 +1,17 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import PageHeader from '@/components/common/PageHeader.vue'
 import { useSystemStore, type ServiceState } from '@/stores/system'
 import { useWorkspaceStore } from '@/stores/workspace'
-import { ME, TODAY, statusLabel, tasks } from '@/mocks/projectData'
+import { STATUS_LABEL, taskApi, type Task } from '@/api/tasks'
 import { invitationsApi, teamsApi, type MyInvitation } from '@/api/teams'
 import { errorMessage } from '@/api/http'
 
-// 예시 데이터: 작업 기능에서 GET /me/tasks 로 바꿔 주세요.
-const myTasks = computed(() => tasks.filter((t) => t.assignees.includes(ME) && t.status !== 'DONE'))
+/** 내게 배정된, 아직 끝나지 않은 작업 (마감 가까운 순은 서버가 정합니다) */
+const myTasks = ref<Task[]>([])
+const today = new Date().toLocaleDateString('sv-SE') // YYYY-MM-DD (로컬 날짜)
 
 const system = useSystemStore()
 const workspace = useWorkspaceStore()
@@ -34,12 +35,19 @@ async function load() {
       .mine()
       .then((r) => (invitations.value = r))
       .catch(() => undefined),
+    taskApi
+      .myTasks()
+      .then((r) => (myTasks.value = r.filter((t) => t.status !== 'DONE')))
+      .catch(() => undefined),
   ])
 }
 
 async function createTeam() {
   try {
-    const team = await teamsApi.create({ name: form.name, description: form.description || undefined })
+    const team = await teamsApi.create({
+      name: form.name,
+      description: form.description || undefined,
+    })
     dialog.value = false
     await workspace.loadTeams()
     await router.push(`/teams/${team.id}`)
@@ -89,8 +97,11 @@ onMounted(() => {
         <ul v-else class="home__list">
           <li v-for="t in myTasks" :key="t.id">
             <RouterLink :to="`/projects/${t.projectId}/tasks`">{{ t.title }}</RouterLink>
-            <el-tag size="small" class="home__tag">{{ statusLabel[t.status] }}</el-tag>
-            <span :class="['home__due', { 'home__due--late': t.dueDate <= TODAY }]">
+            <el-tag size="small" class="home__tag">{{ STATUS_LABEL[t.status] }}</el-tag>
+            <span
+              v-if="t.dueDate"
+              :class="['home__due', { 'home__due--late': t.dueDate <= today }]"
+            >
               ~{{ t.dueDate.slice(5) }}
             </span>
           </li>
@@ -109,7 +120,9 @@ onMounted(() => {
       </el-form>
       <template #footer>
         <el-button @click="dialog = false">취소</el-button>
-        <el-button type="primary" :disabled="!form.name.trim()" @click="createTeam">만들기</el-button>
+        <el-button type="primary" :disabled="!form.name.trim()" @click="createTeam"
+          >만들기</el-button
+        >
       </template>
     </el-dialog>
 

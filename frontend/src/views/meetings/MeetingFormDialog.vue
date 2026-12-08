@@ -2,6 +2,8 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { errorMessage } from '@/api/http'
+import { projectsApi, type ProjectMember } from '@/api/projects'
+import { useAuthStore } from '@/stores/auth'
 import {
   createMeeting,
   updateMeeting,
@@ -45,10 +47,15 @@ const form = reactive({
   interval: 1,
   daysOfWeek: [] as DayOfWeek[],
   until: '',
-  /** 쉼표로 구분한 사용자 id (멤버 선택 UI 는 팀·프로젝트 기능이 합쳐진 뒤 바꿉니다) */
-  attendeeIds: '',
+  attendeeIds: [] as number[],
 })
 const saving = ref(false)
+const auth = useAuthStore()
+const members = ref<ProjectMember[]>([])
+
+async function loadMembers() {
+  members.value = await projectsApi.members(props.projectId).catch(() => [])
+}
 
 const scope = computed(() => props.edit?.scope)
 /** 한 회차만 바꿀 때는 반복·참석자를 고칠 수 없습니다. */
@@ -56,6 +63,7 @@ const onlyThis = computed(() => scope.value === 'THIS')
 
 watch(visible, (open) => {
   if (!open) return
+  loadMembers()
   const d = props.edit?.detail
   const occ = d?.occurrence
   form.title = occ?.title ?? d?.title ?? ''
@@ -69,15 +77,9 @@ watch(visible, (open) => {
   form.interval = d?.recurrence?.interval ?? 1
   form.daysOfWeek = d?.recurrence?.daysOfWeek ?? []
   form.until = d?.recurrence?.until ?? ''
-  form.attendeeIds = d?.attendees.map((a) => a.userId).join(', ') ?? ''
+  // 새 회의는 등록하는 사람을 기본 참석자로 넣습니다.
+  form.attendeeIds = d ? d.attendees.map((a) => a.userId) : auth.user ? [auth.user.id] : []
 })
-
-function parseIds(text: string): number[] {
-  return text
-    .split(',')
-    .map((s) => Number(s.trim()))
-    .filter((n) => Number.isInteger(n) && n > 0)
-}
 
 function recurrence() {
   return form.repeat
@@ -103,7 +105,7 @@ async function submit() {
         startAt: form.startAt,
         endAt: form.endAt,
         recurrence: recurrence(),
-        attendeeIds: parseIds(form.attendeeIds),
+        attendeeIds: form.attendeeIds,
       })
     } else {
       const req: MeetingUpdateRequest = {
@@ -116,7 +118,7 @@ async function submit() {
         endAt: form.endAt,
       }
       if (!onlyThis.value) {
-        req.attendeeIds = parseIds(form.attendeeIds)
+        req.attendeeIds = form.attendeeIds
         if (form.repeat) req.recurrence = recurrence()
         else if (edit.detail.recurrence) req.removeRecurrence = true
       }
@@ -165,8 +167,22 @@ async function submit() {
         <el-input v-model="form.agenda" type="textarea" :rows="3" />
       </el-form-item>
       <template v-if="!onlyThis">
-        <el-form-item label="참석자 id">
-          <el-input v-model="form.attendeeIds" placeholder="예) 1, 2, 3" />
+        <el-form-item label="참석자">
+          <el-select
+            v-model="form.attendeeIds"
+            multiple
+            filterable
+            placeholder="프로젝트 멤버를 고르세요"
+            style="width: 100%"
+            data-test="attendees"
+          >
+            <el-option
+              v-for="m in members"
+              :key="m.userId"
+              :label="m.name ?? m.email ?? `사용자 ${m.userId}`"
+              :value="m.userId"
+            />
+          </el-select>
         </el-form-item>
         <el-form-item label="반복">
           <el-switch v-model="form.repeat" />
