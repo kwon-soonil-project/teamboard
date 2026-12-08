@@ -9,6 +9,7 @@ import router from './router'
 import 'element-plus/theme-chalk/el-message.css'
 import 'element-plus/theme-chalk/el-message-box.css'
 import 'element-plus/theme-chalk/el-notification.css'
+import './styles/main.css'
 
 const app = createApp(App)
 

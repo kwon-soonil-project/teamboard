@@ -101,6 +101,6 @@ notificationService.send(new NotificationRequest(assigneeIds, NotificationType.T
 
 **회의 30분 전 알림** — 회의 기능이 `MeetingReminderSource` 빈을 구현하면 1분마다 도는 스케줄러가 회차별로 한 번 보냅니다.
 
-**프론트** — 프로젝트 화면에서 `useProjectSocket(projectId)` 로 이벤트(`on('TASK_UPDATED', ...)`)와 접속자(`viewers`)를 받습니다. 로그인 뒤 `startRealtime()`, 로그아웃 때 `stopRealtime()`.
+**프론트** — 프로젝트 화면에서 `useProjectSocket(projectId)` 로 이벤트(`on('TASK_UPDATED', ...)`)와 접속자(`viewers`)를 받습니다. 실시간 연결은 로그인 스토어가 로그인·로그아웃 때 알아서 켜고 끕니다.
 
-**개발용 접속** — 로그인이 붙기 전에는 백엔드 `REALTIME_DEV_AUTH=true`, 프론트 `VITE_REALTIME_DEV_TOKEN=dev-1` 로 사용자 1로 접속해 볼 수 있습니다. 운영에서는 켜지 마세요.
+**권한** — STOMP 연결은 로그인 JWT 로 인증하고, 프로젝트 토픽은 그 프로젝트 멤버만 구독할 수 있습니다. 프로젝트에서 빠지면 서버가 그 사람의 구독을 바로 끊습니다.

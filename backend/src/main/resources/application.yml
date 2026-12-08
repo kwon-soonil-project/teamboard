@@ -45,9 +45,6 @@ teamboard:
     refresh-token-ttl: ${JWT_REFRESH_TTL:14d}
     # 리프레시 토큰 쿠키의 Secure 속성. HTTPS 로 배포하면 true.
     refresh-cookie-secure: ${JWT_REFRESH_COOKIE_SECURE:false}
-  realtime:
-    # 개발 전용: JWT·권한 코드가 붙기 전 "dev-{userId}" 토큰으로 STOMP 에 접속해 볼 때만 true. 운영에서는 false.
-    dev-auth: ${REALTIME_DEV_AUTH:false}
   notification:
     meeting-reminder:
       enabled: ${MEETING_REMINDER_ENABLED:true}

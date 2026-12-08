@@ -1,9 +1,7 @@
 package com.teamboard.global.realtime.auth;
 
 import java.security.Principal;
-import java.util.Optional;
 
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.MessageDeliveryException;
@@ -28,18 +26,13 @@ import com.teamboard.global.realtime.RealtimeDestinations;
 @Component
 public class StompAuthChannelInterceptor implements ChannelInterceptor {
 
-    static final String DEV_TOKEN_PREFIX = "dev-";
+    private final RealtimeTokenVerifier tokenVerifier;
+    private final RealtimeProjectAccessChecker accessChecker;
 
-    private final ObjectProvider<RealtimeTokenVerifier> tokenVerifier;
-    private final ObjectProvider<RealtimeProjectAccessChecker> accessChecker;
-    private final RealtimeProperties properties;
-
-    public StompAuthChannelInterceptor(ObjectProvider<RealtimeTokenVerifier> tokenVerifier,
-            ObjectProvider<RealtimeProjectAccessChecker> accessChecker,
-            RealtimeProperties properties) {
+    public StompAuthChannelInterceptor(RealtimeTokenVerifier tokenVerifier,
+            RealtimeProjectAccessChecker accessChecker) {
         this.tokenVerifier = tokenVerifier;
         this.accessChecker = accessChecker;
-        this.properties = properties;
     }
 
     @Override
@@ -65,24 +58,9 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
             throw new MessageDeliveryException("UNAUTHORIZED: Authorization 헤더가 없습니다.");
         }
         String token = header.substring(7).trim();
-        Long userId = verify(token)
+        Long userId = tokenVerifier.verify(token)
                 .orElseThrow(() -> new MessageDeliveryException("UNAUTHORIZED: 토큰이 유효하지 않습니다."));
         return new RealtimeUser(userId);
-    }
-
-    private Optional<Long> verify(String token) {
-        RealtimeTokenVerifier verifier = tokenVerifier.getIfAvailable();
-        if (verifier != null) {
-            return verifier.verify(token);
-        }
-        if (properties.devAuth() && token.startsWith(DEV_TOKEN_PREFIX)) {
-            try {
-                return Optional.of(Long.valueOf(token.substring(DEV_TOKEN_PREFIX.length())));
-            } catch (NumberFormatException e) {
-                return Optional.empty();
-            }
-        }
-        return Optional.empty();
     }
 
     private void authorizeSubscribe(StompHeaderAccessor accessor) {
@@ -106,11 +84,7 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
     }
 
     private boolean canView(Long userId, Long projectId) {
-        RealtimeProjectAccessChecker checker = accessChecker.getIfAvailable();
-        if (checker != null) {
-            return checker.canView(userId, projectId);
-        }
-        return properties.devAuth();
+        return accessChecker.canView(userId, projectId);
     }
 
     private static Long requireUser(StompHeaderAccessor accessor) {

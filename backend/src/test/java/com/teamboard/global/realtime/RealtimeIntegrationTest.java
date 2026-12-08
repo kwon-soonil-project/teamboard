@@ -20,6 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
@@ -37,6 +38,8 @@ import com.teamboard.TestcontainersConfig;
 import com.teamboard.domain.notification.NotificationRequest;
 import com.teamboard.domain.notification.NotificationService;
 import com.teamboard.domain.notification.NotificationType;
+import com.teamboard.domain.project.ProjectRole;
+import com.teamboard.domain.project.event.ProjectMemberChangedEvent;
 import com.teamboard.global.realtime.auth.RealtimeProjectAccessChecker;
 import com.teamboard.global.realtime.auth.RealtimeTokenVerifier;
 
@@ -77,6 +80,9 @@ class RealtimeIntegrationTest {
 
     @Autowired
     TransactionTemplate tx;
+
+    @Autowired
+    ApplicationEventPublisher springEvents;
 
     WebSocketStompClient client;
 
@@ -161,6 +167,31 @@ class RealtimeIntegrationTest {
 
         user2.disconnect();
         assertThat(viewerIds(presence.poll(5, TimeUnit.SECONDS))).containsExactly(1);
+    }
+
+    @Test
+    @DisplayName("프로젝트에서 빠지면 MEMBER_REMOVED·알림을 받고, 그 뒤 변경은 더 받지 않는다")
+    void removedMemberIsCutOff() throws Exception {
+        StompSession user1 = connect("user-1");
+        StompSession user2 = connect("user-2");
+        BlockingQueue<Map<String, Object>> events1 = subscribe(user1, "/topic/projects/1");
+        BlockingQueue<Map<String, Object>> events2 = subscribe(user2, "/topic/projects/1");
+        BlockingQueue<Map<String, Object>> inbox1 = subscribe(user1, "/user/queue/notifications");
+
+        tx.executeWithoutResult(s -> springEvents.publishEvent(
+                new ProjectMemberChangedEvent(1L, 2L, ProjectRole.EDITOR, 1L)));
+        assertThat(events1.poll(5, TimeUnit.SECONDS)).containsEntry("type", "MEMBER_CHANGED");
+        assertThat(events2.poll(5, TimeUnit.SECONDS)).containsEntry("type", "MEMBER_CHANGED");
+
+        tx.executeWithoutResult(s -> springEvents.publishEvent(
+                new ProjectMemberChangedEvent(1L, 1L, null, 2L)));
+        assertThat(events1.poll(5, TimeUnit.SECONDS)).containsEntry("type", "MEMBER_REMOVED").containsEntry("targetId", 1);
+        assertThat(events2.poll(5, TimeUnit.SECONDS)).containsEntry("type", "MEMBER_REMOVED");
+        assertThat(inbox1.poll(5, TimeUnit.SECONDS)).containsEntry("type", "PROJECT_REMOVED");
+
+        projectEvents.publish(1L, ProjectEventTypes.TASK_UPDATED, 5L, 4L, 2L, null);
+        assertThat(events2.poll(5, TimeUnit.SECONDS)).containsEntry("type", "TASK_UPDATED");
+        assertThat(events1.poll(500, TimeUnit.MILLISECONDS)).isNull();
     }
 
     @SuppressWarnings("unchecked")

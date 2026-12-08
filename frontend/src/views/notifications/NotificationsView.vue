@@ -20,7 +20,7 @@ async function open(n: AppNotification) {
 </script>
 
 <template>
-  <div class="notifications">
+  <div class="page-container notifications">
     <div class="notifications__bar">
       <h2>알림</h2>
       <el-switch v-model="unreadOnly" active-text="안 읽은 것만" />
@@ -53,10 +53,6 @@ async function open(n: AppNotification) {
 </template>
 
 <style scoped>
-.notifications {
-  max-width: 720px;
-  margin: 24px auto;
-}
 .notifications__bar {
   display: flex;
   align-items: center;
