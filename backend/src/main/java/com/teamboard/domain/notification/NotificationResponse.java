@@ -12,10 +12,13 @@ public record NotificationResponse(
         Long actorId,
         String message,
         boolean read,
-        LocalDateTime createdAt) {
+        LocalDateTime createdAt,
+        /** 눌렀을 때 열 화면 경로 (예: /projects/3/tasks?taskId=9) */
+        String link) {
 
     public static NotificationResponse from(Notification n) {
         return new NotificationResponse(n.getId(), n.getType(), n.getProjectId(), n.getTargetType(),
-                n.getTargetId(), n.getActorId(), n.getMessage(), n.isRead(), n.getCreatedAt());
+                n.getTargetId(), n.getActorId(), n.getMessage(), n.isRead(), n.getCreatedAt(),
+                NotificationLinks.of(n.getProjectId(), n.getTargetType(), n.getTargetId()));
     }
 }

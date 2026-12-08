@@ -55,6 +55,7 @@ declare module 'vue' {
     ElTableColumn: typeof import('element-plus/es')['ElTableColumn']
     ElTag: typeof import('element-plus/es')['ElTag']
     ElTooltip: typeof import('element-plus/es')['ElTooltip']
+    NotificationPermissionPrompt: typeof import('./components/realtime/NotificationPermissionPrompt.vue')['default']
     PageHeader: typeof import('./components/common/PageHeader.vue')['default']
     PagePlaceholder: typeof import('./components/common/PagePlaceholder.vue')['default']
     ProjectPresence: typeof import('./components/realtime/ProjectPresence.vue')['default']

@@ -14,8 +14,7 @@ watch(unreadOnly, (v) => store.load(v))
 
 async function open(n: AppNotification) {
   await store.markRead(n)
-  const link = notificationLink(n)
-  if (link) router.push(link)
+  router.push(notificationLink(n))
 }
 </script>
 
