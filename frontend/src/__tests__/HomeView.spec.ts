@@ -18,10 +18,10 @@ describe('HomeView', () => {
   })
 
   it('서버 연결 상태를 보여 준다', async () => {
-    const wrapper = mount(HomeView)
+    const wrapper = mount(HomeView, { global: { stubs: ['RouterLink'] } })
     await flushPromises()
 
-    expect(wrapper.text()).toContain('TeamBoard')
+    expect(wrapper.text()).toContain('내 팀')
     expect(wrapper.find('[data-test="backend-status"]').text()).toBe('정상')
     expect(wrapper.find('[data-test="collab-status"]').text()).toBe('연결 안 됨')
   })
