@@ -3,7 +3,10 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import {
+  RESPONSE_LABEL,
+  formatMeetingTime,
   listMeetings,
+  type AttendeeResponse,
   type EditScope,
   type MeetingDetail,
   type MeetingOccurrence,
@@ -78,8 +81,12 @@ onMounted(load)
     </PageHeader>
 
     <el-table v-loading="loading" :data="items" data-test="meeting-table" @row-click="openDetail">
-      <el-table-column label="시작" prop="startAt" width="180" />
-      <el-table-column label="끝" prop="endAt" width="180" />
+      <el-table-column label="시작" width="160">
+        <template #default="{ row }">{{ formatMeetingTime(row.startAt) }}</template>
+      </el-table-column>
+      <el-table-column label="끝" width="160">
+        <template #default="{ row }">{{ formatMeetingTime(row.endAt) }}</template>
+      </el-table-column>
       <el-table-column label="제목" prop="title" />
       <el-table-column label="장소" prop="location" width="140" />
       <el-table-column label="반복" width="80">
@@ -87,7 +94,11 @@ onMounted(load)
           row.recurring ? (row.modified ? '반복*' : '반복') : ''
         }}</template>
       </el-table-column>
-      <el-table-column label="내 응답" prop="myResponse" width="110" />
+      <el-table-column label="내 응답" width="110">
+        <template #default="{ row }">{{
+          row.myResponse ? RESPONSE_LABEL[row.myResponse as AttendeeResponse] : '-'
+        }}</template>
+      </el-table-column>
     </el-table>
 
     <MeetingFormDialog

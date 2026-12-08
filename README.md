@@ -50,6 +50,9 @@ npm run dev
 
 http://localhost:5173 을 열면 백엔드와 문서 동기화 서버의 연결 상태가 보입니다.
 
+> PC에 MySQL 이 이미 설치돼 3306 포트를 쓰고 있으면, `.env` 에 `MYSQL_PORT=3307` 을 넣고 `docker compose up -d` 한 뒤
+> 백엔드를 `DB_PORT=3307` 로 실행하세요. (PowerShell: `$env:DB_PORT="3307"; .\gradlew.bat bootRun`)
+
 ### 헬스 체크
 
 | 주소 | 내용 |

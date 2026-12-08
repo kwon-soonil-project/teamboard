@@ -1,32 +1,15 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { useRoute } from 'vue-router'
 import PageHeader from '@/components/common/PageHeader.vue'
-import { activities, byProject } from '@/mocks/projectData'
 
-const route = useRoute()
-const list = computed(() => byProject(activities, Number(route.params.projectId)))
+// 활동 기록(누가 언제 무엇을 바꿨는지)은 백엔드에 저장하는 기능이 아직 없습니다.
+// 예시 데이터를 실제 기록처럼 보여 주지 않도록, 기능이 붙기 전까지는 안내만 띄웁니다.
 </script>
 
 <template>
   <div>
     <PageHeader title="활동" description="누가 언제 무엇을 바꿨는지 시간순" />
     <el-card shadow="never">
-      <el-empty v-if="!list.length" description="활동이 없습니다" />
-      <el-timeline v-else>
-        <el-timeline-item v-for="a in list" :key="a.id" :timestamp="a.at" placement="top">
-          <el-avatar :size="22" class="activity__avatar">{{ a.actor.slice(0, 1) }}</el-avatar>
-          <b>{{ a.actor }}</b> 님이 <b>{{ a.target }}</b> {{ a.action }}
-        </el-timeline-item>
-      </el-timeline>
+      <el-empty description="활동 기록은 아직 준비 중이에요" />
     </el-card>
   </div>
 </template>
-
-<style scoped>
-.activity__avatar {
-  margin-right: var(--tb-space-2);
-  font-size: 11px;
-  vertical-align: middle;
-}
-</style>
