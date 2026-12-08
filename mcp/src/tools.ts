@@ -16,6 +16,7 @@ const dateTime = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/, 'Y
 const taskStatus = z.enum(['TODO', 'IN_PROGRESS', 'REVIEW', 'DONE'])
 const taskPriority = z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT'])
 const docCategory = z.enum(['PLAN', 'DESIGN', 'DEV', 'MEETING', 'ETC'])
+const commentTarget = z.enum(['TASK', 'DOCUMENT'])
 const attendeeResponse = z.enum(['ACCEPTED', 'DECLINED', 'TENTATIVE'])
 const recurrence = z.object({
   frequency: z.enum(['DAILY', 'WEEKLY', 'MONTHLY']),
@@ -342,6 +343,30 @@ export function registerTools(server: McpServer, api: TeamBoardClient): void {
     annotations: WRITE,
   }, run(({ projectId, documentId, markdown }) =>
     api.post<DocMarkdown>(`${p(projectId)}/documents/${documentId}/markdown/append`, { markdown })))
+
+  // ── 댓글 ──────────────────────────────────────────────
+  server.registerTool('list_comments', {
+    title: '댓글 보기',
+    description: '작업이나 문서에 달린 댓글과 답글(replies)을 오래된 순으로 봅니다.',
+    inputSchema: { projectId: id, targetType: commentTarget, targetId: id.describe('작업 id 또는 문서 id') },
+    annotations: READ,
+  }, run(({ projectId, targetType, targetId }) => api.get(`${p(projectId)}/comments`, { targetType, targetId })))
+
+  server.registerTool('add_comment', {
+    title: '댓글 달기',
+    description: '작업이나 문서에 댓글을 답니다. 답글은 parentId 에 댓글 id 를 주세요. '
+      + '사람을 부르려면 본문에 @이름 을 쓰고 그 사람 id 를 mentionIds 에 넣으면 알림이 갑니다(list_project_members 로 id 확인). '
+      + 'VIEWER 역할도 댓글은 쓸 수 있습니다.',
+    inputSchema: {
+      projectId: id,
+      targetType: commentTarget,
+      targetId: id.describe('작업 id 또는 문서 id'),
+      content: z.string().min(1).max(5000),
+      parentId: id.optional(),
+      mentionIds: z.array(id).optional(),
+    },
+    annotations: WRITE,
+  }, run(({ projectId, ...body }) => api.post(`${p(projectId)}/comments`, defined(body))))
 
   // ── 알림 ──────────────────────────────────────────────
   server.registerTool('list_notifications', {
