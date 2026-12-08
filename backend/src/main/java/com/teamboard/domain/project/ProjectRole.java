@@ -1,8 +1,6 @@
 package com.teamboard.domain.project;
 
-/**
- * [임시] 팀·프로젝트·권한 PR이 합쳐지면 그쪽 파일로 바뀝니다.
- */
+/** 프로젝트 역할. 뒤로 갈수록 권한이 큽니다. */
 public enum ProjectRole {
     VIEWER, EDITOR, MANAGER;
 

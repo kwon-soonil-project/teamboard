@@ -80,13 +80,21 @@ class TaskApiIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        // 담당자·작성자 FK와 이름 표시를 위해 고정 id 사용자 1~4를 둡니다.
+        // FK와 이름 표시를 위해 고정 id 사용자 1~4, 팀 1, 프로젝트 PROJECT를 둡니다. (권한은 ProjectAccess 목으로 정합니다)
         for (long id = 1; id <= 4; id++) {
             jdbc.update("""
                     INSERT IGNORE INTO users (id, email, name, status, created_at, updated_at)
                     VALUES (?, ?, ?, 'ACTIVE', NOW(6), NOW(6))
                     """, id, "user" + id + "@test.local", "사용자" + id);
         }
+        jdbc.update("""
+                INSERT IGNORE INTO teams (id, name, owner_id, created_at, updated_at)
+                VALUES (1, '테스트 팀', 1, NOW(6), NOW(6))
+                """);
+        jdbc.update("""
+                INSERT IGNORE INTO projects (id, team_id, name, status, created_by, created_at, updated_at)
+                VALUES (?, 1, '테스트 프로젝트', 'IN_PROGRESS', 1, NOW(6), NOW(6))
+                """, PROJECT);
         taskRepository.deleteAll();
         milestoneRepository.deleteAll();
         roles.clear();

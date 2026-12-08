@@ -19,10 +19,6 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
-      // frappe-gantt 는 CSS 파일을 exports 에 경로로 열어 두지 않아 직접 가리킵니다.
-      'frappe-gantt/style.css': fileURLToPath(
-        new URL('./node_modules/frappe-gantt/dist/frappe-gantt.css', import.meta.url),
-      ),
     },
   },
   server: {

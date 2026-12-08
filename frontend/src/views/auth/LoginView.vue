@@ -54,9 +54,9 @@ async function submit() {
 </template>
 
 <style scoped>
-.auth {
-  max-width: 360px;
-  margin: 60px auto;
+.auth h2 {
+  margin: 0 0 var(--tb-space-4);
+  text-align: center;
 }
 .auth__submit {
   width: 100%;

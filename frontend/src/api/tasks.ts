@@ -86,7 +86,7 @@ export interface CalendarData {
 export const STATUS_LABEL: Record<TaskStatus, string> = {
   TODO: '할 일',
   IN_PROGRESS: '진행 중',
-  REVIEW: '검토',
+  REVIEW: '리뷰',
   DONE: '완료',
 }
 
