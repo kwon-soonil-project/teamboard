@@ -4,10 +4,11 @@ import { ArrowDown, Bell } from '@element-plus/icons-vue'
 import { computed } from 'vue'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useAuthStore } from '@/stores/auth'
+import { useNotificationStore } from '@/stores/notifications'
 
 /**
  * 상단바: 로고 · 팀 이동 · 프로젝트 이동 | 알림 · 내 메뉴.
- * 지금 프로젝트를 보는 팀원 아바타(실시간 기능)는 #presence 자리에 들어갈 예정입니다.
+ * 지금 프로젝트를 보는 팀원 아바타는 #presence 자리(AppLayout 의 ProjectPresence)에 들어갑니다.
  */
 const router = useRouter()
 const workspace = useWorkspaceStore()
@@ -15,8 +16,8 @@ const workspace = useWorkspaceStore()
 const auth = useAuthStore()
 // 로그인 확인을 건너뛴 개발 화면에서는 이름이 없으니 '게스트'로 보여 줍니다.
 const me = computed(() => ({ name: auth.user?.name ?? '게스트' }))
-// TODO(알림 기능): 읽지 않은 알림 수로 바꿔 주세요.
-const unread = 0
+const notifications = useNotificationStore()
+const unread = computed(() => notifications.unreadCount)
 
 async function onUserCommand(command: string) {
   if (command === 'logout') {
