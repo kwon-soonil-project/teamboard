@@ -138,4 +138,63 @@ class MeetingControllerTest {
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("MEETING_NOT_FOUND"));
     }
+
+    long createRecurring() throws Exception {
+        mvc.perform(post(base).with(as(f.me())).contentType(MediaType.APPLICATION_JSON)
+                        .content(createBody(f.me(), f.other())))
+                .andExpect(status().isCreated());
+        return repository.findAll().getFirst().getId();
+    }
+
+    @Test
+    @DisplayName("회의록 작성: 회차별 MEETING 문서를 만들어 연결하고, 다시 만들면 409, 다른 문서는 연결 불가")
+    void minutes() throws Exception {
+        long id = createRecurring();
+        mvc.perform(post(base + "/" + id + "/minutes?occurrence=2026-12-10T10:00:00").with(as(f.me())))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.occurrence.minutesDocumentId").isNumber())
+                .andExpect(jsonPath("$.occurrence.modified").value(false))
+                .andExpect(jsonPath("$.minutesDocumentId").isEmpty());
+
+        var doc = jdbc.queryForMap("select title, category, project_id, content from documents order by id desc limit 1");
+        assertThat(doc.get("title")).isEqualTo("스프린트 회의 회의록 (2026-12-10)");
+        assertThat(doc.get("category")).isEqualTo("MEETING");
+        assertThat(((Number) doc.get("project_id")).longValue()).isEqualTo(f.projectId());
+
+        mvc.perform(post(base + "/" + id + "/minutes?occurrence=2026-12-10T10:00:00").with(as(f.me())))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("MEETING_MINUTES_EXISTS"))
+                .andExpect(jsonPath("$.details.documentId").isNumber());
+
+        mvc.perform(get(base + "?from=2026-12-07T00:00:00&to=2026-12-12T00:00:00").with(as(f.me())))
+                .andExpect(jsonPath("$[0].minutesDocumentId").isEmpty())
+                .andExpect(jsonPath("$[1].minutesDocumentId").isNumber());
+
+        mvc.perform(put(base + "/" + id + "/minutes").with(as(f.me()))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"documentId\":999999}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MEETING_MINUTES_INVALID"));
+
+        // 회차 연결을 풀면 그 회차 예외 행도 정리됩니다.
+        mvc.perform(put(base + "/" + id + "/minutes?occurrence=2026-12-10T10:00:00").with(as(f.me()))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"documentId\":null}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.exceptions.length()").value(0));
+    }
+
+    @Test
+    @DisplayName("내 회의: 내가 참석자인 회차만, 프로젝트 이름과 함께")
+    void myMeetings() throws Exception {
+        createRecurring();
+        String url = "/api/v1/users/me/meetings?from=2026-12-01T00:00:00&to=2027-01-01T00:00:00";
+        mvc.perform(get(url).with(as(f.other())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(4))
+                .andExpect(jsonPath("$[0].projectName").value("프로젝트"))
+                .andExpect(jsonPath("$[0].meeting.startAt").value("2026-12-07T10:00:00"))
+                .andExpect(jsonPath("$[0].meeting.myResponse").value("PENDING"));
+        mvc.perform(get(url).with(as(f.outsider())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+    }
 }

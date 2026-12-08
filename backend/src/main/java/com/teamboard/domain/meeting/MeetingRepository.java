@@ -51,4 +51,23 @@ public interface MeetingRepository extends JpaRepository<Meeting, Long> {
             """)
     List<Long> findMeetingIdsWithMovedOccurrencesInAllProjects(@Param("from") LocalDateTime from,
                                                                @Param("to") LocalDateTime to);
+
+    /** 내가 참석자인 회의 중 [from, to) 에 회차가 있을 수 있는 것 (모든 프로젝트). */
+    @Query("""
+            select distinct m from Meeting m join m.attendees a
+            where a.userId = :userId and m.startAt < :to
+              and ((m.recurrenceRule is null and m.endAt > :from)
+                or (m.recurrenceRule is not null and m.recurrenceUntil >= :fromDate))
+            """)
+    List<Meeting> findCandidatesForAttendee(@Param("userId") Long userId, @Param("from") LocalDateTime from,
+                                            @Param("to") LocalDateTime to, @Param("fromDate") LocalDate fromDate);
+
+    @Query("""
+            select distinct e.meeting.id from MeetingException e join e.meeting.attendees a
+            where a.userId = :userId and e.cancelled = false
+              and e.startAt is not null and e.startAt < :to and e.endAt > :from
+            """)
+    List<Long> findMeetingIdsWithMovedOccurrencesForAttendee(@Param("userId") Long userId,
+                                                             @Param("from") LocalDateTime from,
+                                                             @Param("to") LocalDateTime to);
 }

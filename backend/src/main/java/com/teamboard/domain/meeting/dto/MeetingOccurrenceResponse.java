@@ -31,6 +31,6 @@ public record MeetingOccurrenceResponse(
         var m = o.meeting();
         return new MeetingOccurrenceResponse(m.getId(), m.getProjectId(), o.originalStartAt(), o.startAt(),
                 o.endAt(), o.title(), o.location(), o.meetingUrl(), m.isRecurring(), o.modified(), o.cancelled(),
-                m.getMinutesDocumentId(), m.attendee(me).map(a -> a.getResponse()).orElse(null), m.getVersion());
+                o.minutesDocumentId(), m.attendee(me).map(a -> a.getResponse()).orElse(null), m.getVersion());
     }
 }

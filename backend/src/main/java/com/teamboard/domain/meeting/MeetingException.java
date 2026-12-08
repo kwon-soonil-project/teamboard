@@ -58,9 +58,22 @@ public class MeetingException extends BaseTimeEntity {
     @Column(length = 500)
     private String meetingUrl;
 
+    /** 이 회차의 회의록 문서. null 이면 반복 회의(meetings)의 회의록을 따릅니다. */
+    private Long minutesDocumentId;
+
     MeetingException(Meeting meeting, LocalDateTime originalStartAt) {
         this.meeting = meeting;
         this.originalStartAt = originalStartAt;
+    }
+
+    void linkMinutes(Long documentId) {
+        this.minutesDocumentId = documentId;
+    }
+
+    /** 시간·내용을 바꾸거나 취소했는지 (회의록 연결만 있는 경우는 false). */
+    public boolean hasOverrides() {
+        return cancelled || startAt != null || endAt != null || title != null || agenda != null
+                || location != null || meetingUrl != null;
     }
 
     void cancel() {
@@ -98,6 +111,7 @@ public class MeetingException extends BaseTimeEntity {
         copy.meetingUrl = meetingUrl;
         copy.startAt = startAt;
         copy.endAt = endAt;
+        copy.minutesDocumentId = minutesDocumentId;
         return copy;
     }
 }

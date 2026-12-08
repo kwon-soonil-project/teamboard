@@ -37,7 +37,10 @@ vi.mock('@/api/documents', () => ({
 vi.mock('@/api/http', () => ({ errorMessage: (_e: unknown, fallback: string) => fallback }))
 vi.mock('vue-router', () => ({
   useRoute: () => ({ params: { projectId: '7' }, query: {} }),
-  useRouter: () => ({ replace: vi.fn<() => void>() }),
+  useRouter: () => ({
+    replace: vi.fn<() => void>(),
+    push: vi.fn<(path: string) => void>(),
+  }),
 }))
 
 import MeetingsView from '@/views/meetings/MeetingsView.vue'

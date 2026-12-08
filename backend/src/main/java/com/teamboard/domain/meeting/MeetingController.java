@@ -85,10 +85,21 @@ public class MeetingController {
         return meetingService.respond(projectId, meetingId, req.response());
     }
 
-    /** 회의록 문서 연결/해제. */
+    /** 회의록 문서 연결/해제. 반복 회의는 occurrence 를 주면 그 회차에만 연결합니다. */
     @PutMapping("/{meetingId}/minutes")
-    public MeetingDetailResponse linkMinutes(@PathVariable long projectId, @PathVariable long meetingId,
-                                             @RequestBody MeetingMinutesRequest req) {
-        return meetingService.linkMinutes(projectId, meetingId, req.documentId());
+    public MeetingDetailResponse linkMinutes(
+            @PathVariable long projectId, @PathVariable long meetingId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime occurrence,
+            @RequestBody MeetingMinutesRequest req) {
+        return meetingService.linkMinutes(projectId, meetingId, occurrence, req.documentId());
+    }
+
+    /** 회의록 작성: 회의 정보로 채운 MEETING 문서를 만들고 연결합니다. 반복 회의는 occurrence 회차에 연결. */
+    @PostMapping("/{meetingId}/minutes")
+    @ResponseStatus(HttpStatus.CREATED)
+    public MeetingDetailResponse createMinutes(
+            @PathVariable long projectId, @PathVariable long meetingId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime occurrence) {
+        return meetingService.createMinutes(projectId, meetingId, occurrence);
     }
 }
