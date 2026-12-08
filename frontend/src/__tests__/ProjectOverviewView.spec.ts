@@ -83,6 +83,28 @@ const { getDashboard } = vi.hoisted(() => ({
   getDashboard: vi.fn<(projectId: number) => Promise<Dashboard>>(),
 }))
 
+vi.mock('@/api/activities', () => ({
+  fetchProjectActivities: vi.fn<() => Promise<unknown>>().mockResolvedValue({
+    items: [
+      {
+        id: 1,
+        projectId: 7,
+        projectName: null,
+        action: 'TASK_CREATED',
+        targetType: 'TASK',
+        targetId: 1,
+        targetTitle: '로그인 API',
+        detail: null,
+        summary: '작업을 만들었습니다',
+        actor: { id: 1, name: '김민수', accountType: 'HUMAN' },
+        occurredAt: '2026-12-09T09:00:00',
+        replacedId: null,
+      },
+    ],
+    nextCursor: null,
+  }),
+  activityLink: () => null,
+}))
 vi.mock('@/api/dashboard', () => ({ dashboardApi: { get: getDashboard } }))
 vi.mock('@/realtime/useProjectSocket', () => ({
   useProjectSocket: () => ({ on: vi.fn<() => void>(), onReconnect: vi.fn<() => void>() }),
@@ -122,5 +144,6 @@ describe('ProjectOverviewView', () => {
     expect(wrapper.find('[data-test="members"]').text()).toContain('AI')
     expect(wrapper.find('[data-test="recent-docs"]').text()).toContain('기획서')
     expect(wrapper.text()).toContain('2주 안에 잡힌 회의가 없어요')
+    expect(wrapper.find('[data-test="recent-activity"]').text()).toContain('작업을 만들었습니다')
   })
 })
