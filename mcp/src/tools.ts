@@ -15,7 +15,8 @@ const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD 형식')
 const dateTime = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/, 'YYYY-MM-DDTHH:mm:ss 형식(시간대 없이, 서버 시간 기준)')
 const taskStatus = z.enum(['TODO', 'IN_PROGRESS', 'REVIEW', 'DONE'])
 const taskPriority = z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT'])
-const docCategory = z.enum(['PLAN', 'DESIGN', 'DEV', 'MEETING', 'ETC'])
+// 기본 PLAN/DESIGN/DEV/MEETING/ETC, 팀이 추가한 카테고리는 C1, C2 ... (list_document_categories 로 확인)
+const docCategory = z.string().max(20).describe('문서 카테고리 코드: PLAN, DESIGN, DEV, MEETING, ETC 또는 팀이 추가한 C1, C2 ...')
 const commentTarget = z.enum(['TASK', 'DOCUMENT'])
 const attendeeResponse = z.enum(['ACCEPTED', 'DECLINED', 'TENTATIVE'])
 const recurrence = z.object({
@@ -299,6 +300,13 @@ export function registerTools(server: McpServer, api: TeamBoardClient): void {
   }, run(({ projectId, meetingId, documentId }) => api.put(`${p(projectId)}/meetings/${meetingId}/minutes`, { documentId })))
 
   // ── 문서 ──────────────────────────────────────────────
+  server.registerTool('list_document_categories', {
+    title: '문서 카테고리 목록',
+    description: '프로젝트(의 팀)에서 쓰는 문서 카테고리 코드와 이름을 봅니다. 문서를 만들 때 category 에 코드를 넣으세요.',
+    inputSchema: { projectId: id },
+    annotations: READ,
+  }, run(({ projectId }) => api.get(`${p(projectId)}/document-categories`)))
+
   server.registerTool('list_documents', {
     title: '문서 목록',
     description: '프로젝트 문서 목록(트리 구조는 parentId)을 봅니다. 분류나 검색어로 거를 수 있습니다.',

@@ -1,7 +1,9 @@
 package com.teamboard.domain.document;
 
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -9,6 +11,9 @@ import org.springframework.util.StringUtils;
 
 import com.teamboard.domain.activity.ActivityAction;
 import com.teamboard.domain.activity.ActivityLogService;
+import com.teamboard.domain.comment.CommentRepository;
+import com.teamboard.domain.comment.CommentTargetType;
+import com.teamboard.domain.document.category.DocumentCategoryService;
 import com.teamboard.domain.document.template.DocumentTemplate;
 import com.teamboard.domain.document.template.DocumentTemplateService;
 import com.teamboard.domain.project.ProjectRole;
@@ -30,11 +35,21 @@ public class DocumentService {
     private final ProjectAccess projectAccess;
     private final ProjectEventPublisher eventPublisher;
     private final ActivityLogService activityLog;
+    private final DocumentCategoryService categoryService;
+    private final CommentRepository commentRepository;
 
-    public List<DocumentDto.Summary> list(Long projectId, Long userId, DocumentCategory category, String q) {
+    /** 문서 목록 + 문서별 댓글 수 */
+    public List<DocumentDto.ListItem> list(Long projectId, Long userId, String category, String q) {
         projectAccess.require(projectId, userId, ProjectRole.VIEWER);
         String keyword = StringUtils.hasText(q) ? q.trim() : null;
-        return documentRepository.findSummaries(projectId, category, keyword);
+        String categoryCode = StringUtils.hasText(category) ? category : null;
+        Map<Long, Long> commentCounts = new HashMap<>();
+        for (Object[] row : commentRepository.countByTarget(projectId, CommentTargetType.DOCUMENT)) {
+            commentCounts.put((Long) row[0], (Long) row[1]);
+        }
+        return documentRepository.findSummaries(projectId, categoryCode, keyword).stream()
+                .map(s -> DocumentDto.ListItem.of(s, commentCounts.getOrDefault(s.id(), 0L)))
+                .toList();
     }
 
     public DocumentDto.Detail get(Long projectId, Long docId, Long userId) {
@@ -47,6 +62,7 @@ public class DocumentService {
     public DocumentDto.Detail create(Long projectId, Long userId, DocumentDto.CreateRequest req) {
         ProjectRole role = projectAccess.require(projectId, userId, ProjectRole.EDITOR);
         validateParent(projectId, req.parentId(), null);
+        categoryService.requireValid(projectId, req.category());
 
         String content = null;
         if (req.templateId() != null) {
@@ -80,6 +96,7 @@ public class DocumentService {
             doc.rename(req.title().trim());
         }
         if (req.category() != null) {
+            categoryService.requireValid(projectId, req.category());
             doc.changeCategory(req.category());
         }
         documentRepository.flush(); // version 증가를 응답에 담기 위해

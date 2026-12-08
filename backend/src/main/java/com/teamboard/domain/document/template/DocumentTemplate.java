@@ -2,12 +2,8 @@ package com.teamboard.domain.document.template;
 
 import com.teamboard.global.entity.BaseTimeEntity;
 
-import com.teamboard.domain.document.DocumentCategory;
-
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -35,16 +31,15 @@ public class DocumentTemplate extends BaseTimeEntity {
     @Column(length = 300)
     private String description;
 
-    @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
-    private DocumentCategory category;
+    private String category;
 
     @Column(nullable = false, columnDefinition = "MEDIUMTEXT")
     private String content;
 
     private Long createdBy;
 
-    public DocumentTemplate(Long projectId, String name, String description, DocumentCategory category,
+    public DocumentTemplate(Long projectId, String name, String description, String category,
             String content, Long createdBy) {
         this.projectId = projectId;
         this.name = name;

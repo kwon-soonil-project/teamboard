@@ -67,6 +67,8 @@ public enum ErrorCode {
     DOCUMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "문서를 찾을 수 없습니다."),
     DOCUMENT_CONFLICT(HttpStatus.CONFLICT, "다른 사람이 먼저 수정했습니다. 새로고침 후 다시 시도해 주세요."),
     INVALID_DOCUMENT_PARENT(HttpStatus.BAD_REQUEST, "상위 문서로 지정할 수 없습니다."),
+    DOCUMENT_CATEGORY_NOT_FOUND(HttpStatus.BAD_REQUEST, "이 팀에 없는 문서 카테고리입니다."),
+    DOCUMENT_CATEGORY_DUPLICATE(HttpStatus.CONFLICT, "같은 이름의 카테고리가 이미 있습니다."),
     REVISION_NOT_FOUND(HttpStatus.NOT_FOUND, "버전을 찾을 수 없습니다."),
     TEMPLATE_NOT_FOUND(HttpStatus.NOT_FOUND, "템플릿을 찾을 수 없습니다."),
     ATTACHMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "첨부파일을 찾을 수 없습니다."),

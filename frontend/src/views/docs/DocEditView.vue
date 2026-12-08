@@ -9,7 +9,6 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { http } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
 import {
-  CATEGORY_LABELS,
   MAX_ATTACHMENT_SIZE,
   documentApi,
   type Attachment,
@@ -17,6 +16,8 @@ import {
   type DocumentDetail,
 } from '@/api/documents'
 import CollabEditor, { type CollabUser } from '@/components/docs/CollabEditor.vue'
+import { useDocumentCategories } from '@/composables/useDocumentCategories'
+import { useViewingDocument } from '@/realtime/useProjectEvents'
 import CommentThread from '@/components/comments/CommentThread.vue'
 import { apiCode, apiMessage } from './docErrors'
 
@@ -30,9 +31,16 @@ const doc = ref<DocumentDetail | null>(null)
 const title = ref('')
 const userName = ref('')
 const status = ref<'connecting' | 'connected' | 'disconnected' | 'denied'>('connecting')
-const users = ref<CollabUser[]>([])
+const users = ref<(CollabUser & { isSelf: boolean })[]>([])
+/** 나를 뺀, 지금 같이 보고 있는 사람 */
+const others = computed(() => users.value.filter((u) => !u.isSelf))
+const editingText = computed(() =>
+  others.value.length ? `${others.value.map((u) => u.name).join(', ')} 님이 편집 중` : '',
+)
 const readOnly = ref(true)
-const categories = Object.entries(CATEGORY_LABELS) as [DocumentCategory, string][]
+const { categories } = useDocumentCategories(projectId)
+// 문서 목록에 "OOO 님이 편집 중" 으로 보이도록 접속자 정보에 이 문서를 알립니다.
+useViewingDocument(projectId, docId)
 
 const STATUS_LABEL = { connecting: '연결 중', connected: '실시간 연결됨', disconnected: '연결 끊김', denied: '접근 권한 없음' }
 
@@ -188,7 +196,7 @@ function formatSize(bytes: number) {
         style="width: 110px"
         @update:model-value="(v: DocumentCategory) => saveMeta({ category: v })"
       >
-        <el-option v-for="[value, label] in categories" :key="value" :label="label" :value="value" />
+        <el-option v-for="c in categories" :key="c.code" :label="c.name" :value="c.code" />
       </el-select>
     </div>
 
@@ -198,9 +206,10 @@ function formatSize(bytes: number) {
       </el-tag>
       <el-tag v-if="readOnly" type="warning" size="small">읽기 전용</el-tag>
       <span class="doc-edit__users">
-        <el-tag v-for="u in users" :key="u.clientId" :color="u.color" effect="dark" size="small" round>
+        <el-tag v-for="u in others" :key="u.clientId" :color="u.color" effect="dark" size="small" round>
           {{ u.name }}
         </el-tag>
+        <span v-if="editingText" class="doc-edit__editing">{{ editingText }}</span>
       </span>
       <span class="doc-edit__spacer" />
       <el-button v-if="doc.canEdit" size="small" @click="saveRevision">버전 저장</el-button>
@@ -258,6 +267,10 @@ function formatSize(bytes: number) {
 .doc-edit__users {
   display: flex;
   gap: 4px;
+}
+.doc-edit__editing {
+  color: var(--el-text-color-secondary);
+  font-size: 13px;
 }
 .doc-edit__spacer {
   flex: 1;

@@ -24,6 +24,13 @@ public interface TaskRepository extends JpaRepository<Task, Long>, JpaSpecificat
     @Query("update Task t set t.milestoneId = null, t.version = t.version + 1 where t.milestoneId = :milestoneId")
     int detachMilestone(@Param("milestoneId") Long milestoneId);
 
+    /** 마감 하루 전 알림용: 그 날 마감인 끝나지 않은 작업 (담당자 함께) */
+    @Query("""
+            select distinct t from Task t left join fetch t.assignees
+            where t.dueDate = :date and t.status <> com.teamboard.domain.task.TaskStatus.DONE
+            """)
+    List<Task> findOpenDueOn(@Param("date") java.time.LocalDate date);
+
     @Query("""
             select t from Task t join t.assignees a
             where a.userId = :userId and t.status <> com.teamboard.domain.task.TaskStatus.DONE

@@ -1,5 +1,4 @@
 import { http } from './http'
-import type { DocumentCategory } from './documents'
 import type { MeetingOccurrence } from './meetings'
 import type { AccountType } from './auth'
 import type { ProjectRole } from './projects'
@@ -38,7 +37,7 @@ export interface MemberWorkload {
 export interface RecentDocument {
   id: number
   title: string
-  category: DocumentCategory
+  category: string
   lastEditorId: number | null
   lastEditorName: string | null
   updatedAt: string

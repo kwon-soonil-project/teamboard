@@ -412,7 +412,7 @@ public class MeetingService {
 
         String title = MeetingMinutesTemplate.title(o);
         var doc = documentService.create(projectId, me, new DocumentDto.CreateRequest(title,
-                DocumentCategory.MEETING, null, null, MeetingMinutesTemplate.markdown(o, attendeeNames(meeting))));
+                DocumentCategory.MEETING.name(), null, null, MeetingMinutesTemplate.markdown(o, attendeeNames(meeting))));
         setMinutes(meeting, target, doc.id());
         flush();
         notifier.updated(meeting, target, List.of(), false, me);
