@@ -1,7 +1,15 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
-import { Calendar, Clock, Document, Odometer, Setting, Tickets } from '@element-plus/icons-vue'
+import {
+  Calendar,
+  ChatDotRound,
+  Clock,
+  Document,
+  Odometer,
+  Setting,
+  Tickets,
+} from '@element-plus/icons-vue'
 import { useWorkspaceStore } from '@/stores/workspace'
 
 /** 프로젝트 안 이동 메뉴. 새 메뉴는 items 에 한 줄 추가하면 됩니다. */
@@ -15,6 +23,7 @@ const items = [
   { path: '/docs', label: '문서', icon: Document },
   { path: '/tasks', label: '작업', icon: Tickets },
   { path: '/schedule', label: '일정', icon: Calendar },
+  { path: '/meetings', label: '회의', icon: ChatDotRound },
   { path: '/activity', label: '활동', icon: Clock },
   { path: '/settings', label: '설정', icon: Setting },
 ]

@@ -1,0 +1,150 @@
+<script setup lang="ts">
+import { ref, watch } from 'vue'
+import { ElMessage } from 'element-plus'
+import { errorMessage } from '@/api/http'
+import {
+  deleteMeeting,
+  getMeeting,
+  linkMinutes,
+  respondMeeting,
+  type AttendeeResponse,
+  type EditScope,
+  type MeetingDetail,
+  type MeetingOccurrence,
+} from '@/api/meetings'
+
+/** 회의 상세 (기본 틀): 참석 응답, 수정·취소, 회의록 연결 */
+const props = defineProps<{ projectId: number; target: MeetingOccurrence | null }>()
+const visible = defineModel<boolean>({ required: true })
+const emit = defineEmits<{
+  changed: []
+  edit: [payload: { detail: MeetingDetail; scope?: EditScope; occurrence?: string }]
+}>()
+
+const RESPONSE_LABEL: Record<AttendeeResponse, string> = {
+  PENDING: '응답 전',
+  ACCEPTED: '참석',
+  DECLINED: '불참',
+  TENTATIVE: '미정',
+}
+
+const detail = ref<MeetingDetail | null>(null)
+const scope = ref<EditScope>('THIS')
+const minutesId = ref<number | undefined>()
+
+async function load() {
+  if (!props.target) return
+  detail.value = await getMeeting(
+    props.projectId,
+    props.target.meetingId,
+    props.target.originalStartAt,
+  )
+  minutesId.value = detail.value.minutesDocumentId ?? undefined
+}
+
+watch(visible, (open) => {
+  if (open) {
+    scope.value = 'THIS'
+    load()
+  }
+})
+
+function scopeArgs(): [EditScope | undefined, string | undefined] {
+  if (!detail.value?.recurrence || !props.target) return [undefined, undefined]
+  return [scope.value, scope.value === 'ALL' ? undefined : props.target.originalStartAt]
+}
+
+async function respond(response: Exclude<AttendeeResponse, 'PENDING'>) {
+  if (!props.target) return
+  try {
+    await respondMeeting(props.projectId, props.target.meetingId, response)
+    await load()
+    emit('changed')
+  } catch (e) {
+    ElMessage.error(errorMessage(e, '처리하지 못했어요.'))
+  }
+}
+
+function edit() {
+  if (!detail.value) return
+  const [s, occurrence] = scopeArgs()
+  emit('edit', { detail: detail.value, scope: s, occurrence })
+}
+
+async function remove() {
+  if (!detail.value) return
+  const [s, occurrence] = scopeArgs()
+  try {
+    await deleteMeeting(props.projectId, detail.value.id, s, occurrence)
+    ElMessage.success('취소했어요.')
+    visible.value = false
+    emit('changed')
+  } catch (e) {
+    ElMessage.error(errorMessage(e, '처리하지 못했어요.'))
+  }
+}
+
+async function saveMinutes() {
+  if (!detail.value) return
+  try {
+    detail.value = await linkMinutes(props.projectId, detail.value.id, minutesId.value ?? null)
+    ElMessage.success('회의록을 연결했어요.')
+    emit('changed')
+  } catch (e) {
+    ElMessage.error(errorMessage(e, '처리하지 못했어요.'))
+  }
+}
+</script>
+
+<template>
+  <el-drawer v-model="visible" title="회의 상세" size="420px">
+    <template v-if="detail && target">
+      <h3 data-test="detail-title">{{ detail.occurrence?.title ?? detail.title }}</h3>
+      <el-descriptions :column="1" border>
+        <el-descriptions-item label="시간">
+          {{ detail.occurrence?.startAt ?? detail.startAt }} ~
+          {{ detail.occurrence?.endAt ?? detail.endAt }}
+        </el-descriptions-item>
+        <el-descriptions-item label="장소">{{
+          detail.occurrence?.location ?? detail.location
+        }}</el-descriptions-item>
+        <el-descriptions-item label="링크">{{
+          detail.occurrence?.meetingUrl ?? detail.meetingUrl
+        }}</el-descriptions-item>
+        <el-descriptions-item label="반복">{{
+          detail.recurrence?.rrule ?? '없음'
+        }}</el-descriptions-item>
+        <el-descriptions-item label="안건">{{
+          detail.occurrence?.agenda ?? detail.agenda
+        }}</el-descriptions-item>
+      </el-descriptions>
+
+      <h4>참석자</h4>
+      <ul>
+        <li v-for="a in detail.attendees" :key="a.userId">
+          사용자 {{ a.userId }}: {{ RESPONSE_LABEL[a.response] }}
+        </li>
+      </ul>
+      <el-button-group>
+        <el-button data-test="respond-accept" @click="respond('ACCEPTED')">참석</el-button>
+        <el-button @click="respond('DECLINED')">불참</el-button>
+        <el-button @click="respond('TENTATIVE')">미정</el-button>
+      </el-button-group>
+
+      <h4>회의록 문서</h4>
+      <el-input-number v-model="minutesId" :min="1" placeholder="문서 id" />
+      <el-button style="margin-left: 8px" @click="saveMinutes">연결</el-button>
+
+      <h4>수정·취소</h4>
+      <el-radio-group v-if="detail.recurrence" v-model="scope" style="margin-bottom: 8px">
+        <el-radio value="THIS">이 회차만</el-radio>
+        <el-radio value="FOLLOWING">이후 회차 모두</el-radio>
+        <el-radio value="ALL">전체</el-radio>
+      </el-radio-group>
+      <div>
+        <el-button type="primary" @click="edit">수정</el-button>
+        <el-button type="danger" @click="remove">취소(삭제)</el-button>
+      </div>
+    </template>
+  </el-drawer>
+</template>
