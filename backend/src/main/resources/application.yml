@@ -44,3 +44,8 @@ teamboard:
     access-key: ${S3_ACCESS_KEY:teamboard}
     secret-key: ${S3_SECRET_KEY:teamboard-secret}
     bucket: ${S3_BUCKET:teamboard-attachments}
+  collab:
+    url: ${COLLAB_URL:http://localhost:1234}
+    internal-secret: ${COLLAB_INTERNAL_SECRET:local-dev-secret} # collab/.env 의 값과 같아야 합니다
+    ticket-ttl: ${COLLAB_TICKET_TTL:5m}
+    auto-revision-interval: ${DOCUMENT_AUTO_REVISION_INTERVAL:10m}
