@@ -11,8 +11,8 @@ import { ref } from 'vue'
 
 type TokenProvider = () => string | null | undefined | Promise<string | null | undefined>
 
-/** 로그인 기능이 setRealtimeTokenProvider 로 바꿉니다. 기본값은 개발용 환경 변수(VITE_REALTIME_DEV_TOKEN, 예: dev-1). */
-let tokenProvider: TokenProvider = () => import.meta.env.VITE_REALTIME_DEV_TOKEN ?? null
+/** startRealtime() 이 로그인 스토어의 액세스 토큰으로 정합니다. */
+let tokenProvider: TokenProvider = () => null
 
 export function setRealtimeTokenProvider(provider: TokenProvider) {
   tokenProvider = provider

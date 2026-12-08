@@ -22,6 +22,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.messaging.converter.JacksonJsonMessageConverter;
 import org.springframework.messaging.simp.stomp.StompFrameHandler;
 import org.springframework.messaging.simp.stomp.StompHeaders;
@@ -51,6 +52,7 @@ class RealtimeIntegrationTest {
     @TestConfiguration
     static class FakeSecurity {
         @Bean
+        @Primary
         RealtimeTokenVerifier tokenVerifier() {
             return token -> token.startsWith("user-")
                     ? Optional.of(Long.valueOf(token.substring(5)))
@@ -58,6 +60,7 @@ class RealtimeIntegrationTest {
         }
 
         @Bean
+        @Primary
         RealtimeProjectAccessChecker accessChecker() {
             return (userId, projectId) -> projectId == 1L && (userId == 1L || userId == 2L);
         }

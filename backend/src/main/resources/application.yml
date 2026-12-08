@@ -36,6 +36,15 @@ management:
         enabled: true
 
 teamboard:
+  jwt:
+    # HS256 서명 키(Base64, 32바이트 이상). 운영에서는 반드시 JWT_SECRET 으로 바꿔 주세요.
+    # 만들기: openssl rand -base64 32
+    secret: ${JWT_SECRET:ZGV2LW9ubHktdGVhbWJvYXJkLWp3dC1zZWNyZXQta2V5LTMyYnl0ZXMhIQ==}
+    issuer: teamboard
+    access-token-ttl: ${JWT_ACCESS_TTL:30m}
+    refresh-token-ttl: ${JWT_REFRESH_TTL:14d}
+    # 리프레시 토큰 쿠키의 Secure 속성. HTTPS 로 배포하면 true.
+    refresh-cookie-secure: ${JWT_REFRESH_COOKIE_SECURE:false}
   realtime:
     # 개발 전용: JWT·권한 코드가 붙기 전 "dev-{userId}" 토큰으로 STOMP 에 접속해 볼 때만 true. 운영에서는 false.
     dev-auth: ${REALTIME_DEV_AUTH:false}
