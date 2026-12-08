@@ -8,6 +8,8 @@ import {
   type MeetingDetail,
   type MeetingOccurrence,
 } from '@/api/meetings'
+import PageHeader from '@/components/common/PageHeader.vue'
+import { errorMessage } from '@/api/http'
 import MeetingFormDialog from './MeetingFormDialog.vue'
 import MeetingDetailDrawer from './MeetingDetailDrawer.vue'
 
@@ -39,8 +41,8 @@ async function load() {
   loading.value = true
   try {
     items.value = await listMeetings(projectId.value, ...range(month.value))
-  } catch {
-    ElMessage.error('회의 목록을 불러오지 못했어요.')
+  } catch (e) {
+    ElMessage.error(errorMessage(e, '회의 목록을 불러오지 못했어요.'))
   } finally {
     loading.value = false
   }
@@ -68,11 +70,12 @@ onMounted(load)
 
 <template>
   <div class="meetings">
-    <div class="meetings__toolbar">
-      <h2>회의</h2>
-      <el-date-picker v-model="month" type="month" value-format="YYYY-MM" :clearable="false" />
-      <el-button type="primary" data-test="create" @click="openCreate">회의 등록</el-button>
-    </div>
+    <PageHeader title="회의" description="회의 일정, 참석 응답, 회의록">
+      <template #actions>
+        <el-date-picker v-model="month" type="month" value-format="YYYY-MM" :clearable="false" />
+        <el-button type="primary" data-test="create" @click="openCreate">회의 등록</el-button>
+      </template>
+    </PageHeader>
 
     <el-table v-loading="loading" :data="items" data-test="meeting-table" @row-click="openDetail">
       <el-table-column label="시작" prop="startAt" width="180" />
@@ -102,11 +105,3 @@ onMounted(load)
     />
   </div>
 </template>
-
-<style scoped>
-.meetings__toolbar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-</style>

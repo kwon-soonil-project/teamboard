@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
+import { errorMessage } from '@/api/http'
 import {
   deleteMeeting,
   getMeeting,
@@ -60,7 +61,7 @@ async function respond(response: Exclude<AttendeeResponse, 'PENDING'>) {
     await load()
     emit('changed')
   } catch (e) {
-    ElMessage.error(message(e))
+    ElMessage.error(errorMessage(e, '처리하지 못했어요.'))
   }
 }
 
@@ -79,7 +80,7 @@ async function remove() {
     visible.value = false
     emit('changed')
   } catch (e) {
-    ElMessage.error(message(e))
+    ElMessage.error(errorMessage(e, '처리하지 못했어요.'))
   }
 }
 
@@ -90,15 +91,8 @@ async function saveMinutes() {
     ElMessage.success('회의록을 연결했어요.')
     emit('changed')
   } catch (e) {
-    ElMessage.error(message(e))
+    ElMessage.error(errorMessage(e, '처리하지 못했어요.'))
   }
-}
-
-function message(e: unknown): string {
-  return (
-    (e as { response?: { data?: { message?: string } } }).response?.data?.message ??
-    '처리하지 못했어요.'
-  )
 }
 </script>
 

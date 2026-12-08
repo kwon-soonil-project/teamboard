@@ -24,6 +24,7 @@ const { listMeetings } = vi.hoisted(() => ({
 }))
 
 vi.mock('@/api/meetings', () => ({ listMeetings }))
+vi.mock('@/api/http', () => ({ errorMessage: (_e: unknown, fallback: string) => fallback }))
 vi.mock('vue-router', () => ({ useRoute: () => ({ params: { projectId: '7' } }) }))
 
 import MeetingsView from '@/views/meetings/MeetingsView.vue'

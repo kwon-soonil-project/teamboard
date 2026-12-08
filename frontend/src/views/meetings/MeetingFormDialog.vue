@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
+import { errorMessage } from '@/api/http'
 import {
   createMeeting,
   updateMeeting,
@@ -125,15 +126,10 @@ async function submit() {
     visible.value = false
     emit('saved')
   } catch (e) {
-    ElMessage.error(errorMessage(e))
+    ElMessage.error(errorMessage(e, '저장하지 못했어요.'))
   } finally {
     saving.value = false
   }
-}
-
-function errorMessage(e: unknown): string {
-  const data = (e as { response?: { data?: { message?: string } } }).response?.data
-  return data?.message ?? '저장하지 못했어요.'
 }
 </script>
 
