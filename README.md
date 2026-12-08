@@ -1,0 +1,84 @@
+# TeamBoard
+
+팀 프로젝트의 기획·개발 문서와 일정을 함께 관리하는 사이트입니다.
+같은 프로젝트의 팀원은 현황을 실시간으로 함께 보고 고칠 수 있습니다.
+
+## 저장소 구조
+
+한 저장소에 세 앱을 두는 모노레포입니다.
+
+| 폴더 | 역할 | 기술 |
+| --- | --- | --- |
+| `backend/` | REST API, 권한, 저장, 실시간 알림(STOMP) | Java 25, Spring Boot 4.2, JPA, Flyway, MySQL 8.4 |
+| `frontend/` | 웹 화면 | Vue 3, Vite, TypeScript, Pinia, Vue Router, Element Plus |
+| `collab/` | 문서 공동 편집 동기화 (Yjs) | Node 22.18+, Hocuspocus |
+| `docker-compose.yml` | 로컬 개발용 MySQL, MinIO(S3 호환) | Docker |
+
+```
+브라우저 ──REST /api──────────▶ backend (8080) ──▶ MySQL (3306)
+   │     ──STOMP /ws──────────▶     │          ──▶ MinIO / R2 (S3 API, 9000)
+   └──── Yjs WebSocket ───────▶ collab (1234) ──권한 확인·저장──▶ backend
+```
+
+## 필요한 도구
+
+- JDK 25
+- Node.js 22.18 이상 (24 LTS 권장)
+- Docker (Docker Desktop 등)
+
+## 로컬에서 실행하기
+
+```bash
+# 1) MySQL + MinIO 띄우기 (첫 실행 때 첨부파일 버킷도 만들어 집니다)
+docker compose up -d
+
+# 2) 백엔드 (http://localhost:8080)
+cd backend
+./gradlew bootRun
+
+# 3) 문서 동기화 서버 (ws://localhost:1234)
+cd collab
+npm install
+npm run dev
+
+# 4) 프론트엔드 (http://localhost:5173)
+cd frontend
+npm install
+npm run dev
+```
+
+http://localhost:5173 을 열면 백엔드와 문서 동기화 서버의 연결 상태가 보입니다.
+
+### 헬스 체크
+
+| 주소 | 내용 |
+| --- | --- |
+| http://localhost:8080/api/health | 백엔드 응답 확인 |
+| http://localhost:8080/actuator/health | DB·스토리지(MinIO)까지 포함한 상세 상태 |
+| http://localhost:1234/health | collab 서버 상태 |
+| http://localhost:9001 | MinIO 콘솔 (teamboard / teamboard-secret) |
+
+### 테스트
+
+```bash
+cd backend && ./gradlew test        # Docker 필요 (Testcontainers로 MySQL을 띄웁니다)
+cd frontend && npm run test:unit
+cd collab && npm test
+```
+
+## 설정 값
+
+기본값은 모두 로컬 docker-compose 에 맞춰져 있어 따로 설정하지 않아도 됩니다.
+바꿀 때는 환경변수로 덮어씁니다.
+
+| 앱 | 환경변수 |
+| --- | --- |
+| docker-compose | `.env.example` 참고 (`.env`로 복사해 수정) |
+| backend | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD`, `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET`, `CORS_ALLOWED_ORIGINS` |
+| collab | `collab/.env.example` 참고 |
+| frontend | `VITE_API_BASE_URL`, `VITE_COLLAB_HTTP_URL` (개발 중에는 비워 두면 Vite 프록시 사용) |
+
+## 참고
+
+- MinIO 공식 Docker Hub 이미지가 더 이상 배포되지 않아, 개발용으로는 커뮤니티 포크 `pgsty/minio`를 버전 고정해 씁니다. 운영은 Cloudflare R2(S3 API 호환)를 쓰므로 코드 변경 없이 설정만 바꾸면 됩니다.
+- 배포 설정은 아직 없습니다. 개발을 마친 뒤 배포 환경을 정합니다.
