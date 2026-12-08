@@ -43,6 +43,6 @@ class JpaUserLookup implements UserLookup {
     }
 
     private static UserSummary toSummary(User user) {
-        return new UserSummary(user.getId(), user.getName(), user.getEmail());
+        return new UserSummary(user.getId(), user.getName(), user.getEmail(), user.getAccountType());
     }
 }

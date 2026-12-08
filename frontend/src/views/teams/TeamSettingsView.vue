@@ -3,6 +3,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PageHeader from '@/components/common/PageHeader.vue'
+import TeamAgentsCard from '@/components/team/TeamAgentsCard.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useWorkspaceStore } from '@/stores/workspace'
 import {
@@ -155,12 +156,19 @@ watch(teamId, load, { immediate: true })
     <el-card shadow="never" class="block">
       <template #header>팀원</template>
       <el-table :data="members" data-test="team-members">
-        <el-table-column prop="name" label="이름" />
-        <el-table-column prop="email" label="이메일" />
+        <el-table-column label="이름">
+          <template #default="{ row }">
+            <el-tag v-if="row.accountType === 'AGENT'" size="small" type="info" class="ai-badge">AI</el-tag>
+            {{ row.name }}
+          </template>
+        </el-table-column>
+        <el-table-column label="이메일">
+          <template #default="{ row }">{{ row.accountType === 'AGENT' ? '-' : row.email }}</template>
+        </el-table-column>
         <el-table-column label="역할" width="180">
           <template #default="{ row }">
             <el-select
-              v-if="isOwner && row.userId !== myId"
+              v-if="isOwner && row.userId !== myId && row.accountType !== 'AGENT'"
               :model-value="row.role"
               size="small"
               @change="(r: TeamRole) => changeRole(row as TeamMember, r)"
@@ -247,6 +255,8 @@ watch(teamId, load, { immediate: true })
       </el-table>
     </el-card>
 
+    <TeamAgentsCard v-if="isAdmin" :team-id="teamId" class="block" @changed="load" />
+
     <el-card v-if="isOwner && managerless.length" shadow="never" class="block">
       <template #header>관리자가 없는 프로젝트</template>
       <ul>
@@ -269,5 +279,8 @@ watch(teamId, load, { immediate: true })
 <style scoped>
 .block {
   margin-bottom: var(--tb-space-4);
+}
+.ai-badge {
+  margin-right: 4px;
 }
 </style>

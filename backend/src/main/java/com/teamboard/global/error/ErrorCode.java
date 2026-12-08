@@ -69,7 +69,14 @@ public enum ErrorCode {
     TEMPLATE_NOT_FOUND(HttpStatus.NOT_FOUND, "템플릿을 찾을 수 없습니다."),
     ATTACHMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "첨부파일을 찾을 수 없습니다."),
     ATTACHMENT_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "첨부파일은 1개당 20MB까지 올릴 수 있습니다."),
-    STORAGE_ERROR(HttpStatus.BAD_GATEWAY, "파일 저장소에 연결하지 못했습니다. 잠시 뒤 다시 시도해 주세요.");
+    STORAGE_ERROR(HttpStatus.BAD_GATEWAY, "파일 저장소에 연결하지 못했습니다. 잠시 뒤 다시 시도해 주세요."),
+
+    // AI 에이전트
+    AGENT_NOT_FOUND(HttpStatus.NOT_FOUND, "에이전트를 찾을 수 없습니다."),
+    AGENT_KEY_NOT_FOUND(HttpStatus.NOT_FOUND, "API 키를 찾을 수 없습니다."),
+    AGENT_FORBIDDEN(HttpStatus.FORBIDDEN, "AI 에이전트는 이 기능을 쓸 수 없습니다."),
+    AGENT_ROLE_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "AI 에이전트는 팀 MEMBER, 프로젝트 EDITOR·VIEWER 역할만 받을 수 있습니다."),
+    TOO_MANY_REQUESTS(HttpStatus.TOO_MANY_REQUESTS, "요청이 너무 많습니다. 잠시 뒤 다시 시도해 주세요.");
 
     private final HttpStatus status;
     private final String message;

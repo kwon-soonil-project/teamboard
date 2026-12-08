@@ -58,7 +58,8 @@ public class ProjectMemberService {
         return members.stream().map(m -> {
             UserSummary u = users.get(m.getUserId());
             return new ProjectMemberResponse(m.getUserId(), u == null ? null : u.name(),
-                    u == null ? null : u.email(), m.getRole(), m.getCreatedAt());
+                    u == null ? null : u.email(), m.getRole(), m.getCreatedAt(),
+                    u == null ? null : u.accountType());
         }).toList();
     }
 
@@ -68,6 +69,10 @@ public class ProjectMemberService {
                 .orElseThrow(() -> new ApiException(ErrorCode.PROJECT_NOT_FOUND));
         requireCanManageMembers(project, actorId, role);
 
+        if (role == ProjectRole.MANAGER
+                && userLookup.find(targetUserId).map(UserSummary::isAgent).orElse(false)) {
+            throw new ApiException(ErrorCode.AGENT_ROLE_NOT_ALLOWED);
+        }
         if (teamAccess.findRole(project.getTeamId(), targetUserId).isEmpty()) {
             throw new ApiException(ErrorCode.NOT_TEAM_MEMBER);
         }

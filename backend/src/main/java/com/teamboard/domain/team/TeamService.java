@@ -77,7 +77,7 @@ public class TeamService {
         return members.stream().map(m -> {
             UserSummary u = users.get(m.getUserId());
             return new TeamMemberResponse(m.getUserId(), u == null ? null : u.name(), u == null ? null : u.email(),
-                    m.getRole(), m.getJoinedAt());
+                    m.getRole(), m.getJoinedAt(), u == null ? null : u.accountType());
         }).toList();
     }
 
@@ -91,6 +91,9 @@ public class TeamService {
         }
         TeamMember target = teamMemberRepository.findByTeamIdAndUserId(teamId, targetUserId)
                 .orElseThrow(() -> new ApiException(ErrorCode.TEAM_MEMBER_NOT_FOUND));
+        if (role != TeamRole.MEMBER && userLookup.find(targetUserId).map(UserSummary::isAgent).orElse(false)) {
+            throw new ApiException(ErrorCode.AGENT_ROLE_NOT_ALLOWED);
+        }
         if (role == TeamRole.OWNER) {
             TeamMember owner = teamMemberRepository.findByTeamIdAndUserId(teamId, actorId).orElseThrow();
             owner.changeRole(TeamRole.ADMIN);

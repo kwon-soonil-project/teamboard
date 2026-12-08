@@ -37,7 +37,8 @@ public class JsonSecurityErrorHandler implements AuthenticationEntryPoint, Acces
         write(response, ErrorCode.FORBIDDEN);
     }
 
-    private void write(HttpServletResponse response, ErrorCode code) throws IOException {
+    /** 필터에서 공통 에러 형식으로 바로 응답할 때 씁니다. */
+    public void write(HttpServletResponse response, ErrorCode code) throws IOException {
         response.setStatus(code.getStatus().value());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding("UTF-8");

@@ -7,7 +7,7 @@ const { token } = vi.hoisted(() => ({
     accessToken: 'access-1',
     tokenType: 'Bearer',
     expiresIn: 1800,
-    user: { id: 1, email: 'a@example.com', name: '홍길동', profileImageUrl: null },
+    user: { id: 1, email: 'a@example.com', name: '홍길동', profileImageUrl: null, accountType: 'HUMAN' },
   } satisfies TokenResponse,
 }))
 

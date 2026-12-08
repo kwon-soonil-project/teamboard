@@ -12,6 +12,7 @@
 | `backend/` | REST API, 권한, 저장, 실시간 알림(STOMP) | Java 25, Spring Boot 4.2, JPA, Flyway, MySQL 8.4 |
 | `frontend/` | 웹 화면 | Vue 3, Vite, TypeScript, Pinia, Vue Router, Element Plus |
 | `collab/` | 문서 공동 편집 동기화 (Yjs) | Node 22.18+, Hocuspocus |
+| `mcp/` | AI 에이전트용 MCP 서버 (TeamBoard API 를 도구로) | Node 22.18+, MCP TypeScript SDK |
 | `docker-compose.yml` | 로컬 개발용 MySQL, MinIO(S3 호환) | Docker |
 
 ```

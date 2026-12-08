@@ -1,3 +1,4 @@
+import type { AccountType } from './auth'
 import { http } from './http'
 
 export type TeamRole = 'OWNER' | 'ADMIN' | 'MEMBER'
@@ -17,6 +18,7 @@ export interface TeamMember {
   email: string | null
   role: TeamRole
   joinedAt: string
+  accountType: AccountType
 }
 
 export type InvitationType = 'EMAIL' | 'LINK'

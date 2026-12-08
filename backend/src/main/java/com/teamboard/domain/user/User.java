@@ -35,6 +35,10 @@ public class User extends BaseTimeEntity {
     @Column(nullable = false, length = 50)
     private String name;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "account_type", nullable = false, length = 20)
+    private AccountType accountType = AccountType.HUMAN;
+
     @Column(name = "profile_image_url", length = 500)
     private String profileImageUrl;
 
@@ -58,6 +62,22 @@ public class User extends BaseTimeEntity {
     /** 소셜 가입(비밀번호 없음). 소셜 로그인을 붙일 때 씁니다. */
     public static User createSocial(String email, String name, String profileImageUrl) {
         return new User(email, null, name, profileImageUrl);
+    }
+
+    /** AI 에이전트 계정(비밀번호·로그인 수단 없음, API 키로만 인증). email 은 내부용 주소입니다. */
+    public static User createAgent(String email, String name) {
+        User user = new User(email, null, name, null);
+        user.accountType = AccountType.AGENT;
+        return user;
+    }
+
+    public boolean isAgent() {
+        return accountType == AccountType.AGENT;
+    }
+
+    /** 에이전트를 팀에서 없앨 때 씁니다. */
+    public void markDeleted() {
+        this.status = UserStatus.DELETED;
     }
 
     public boolean isActive() {
