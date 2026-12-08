@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { defineComponent, h } from 'vue'
 import AppLayout from '@/layouts/AppLayout.vue'
+import { useAuthStore } from '@/stores/auth'
 import projectRoutes from '@/router/routes/projects'
 import teamRoutes from '@/router/routes/teams'
 import { RouterView } from 'vue-router'
@@ -46,7 +47,10 @@ async function mountAt(path: string) {
 }
 
 describe('AppLayout', () => {
-  beforeEach(() => setActivePinia(createPinia()))
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    useAuthStore().accessToken = 'test-token'
+  })
 
   it('프로젝트 화면에서는 팀·프로젝트 이름과 사이드 메뉴를 보여 준다', async () => {
     const wrapper = await mountAt('/projects/1/docs')

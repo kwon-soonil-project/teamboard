@@ -1,6 +1,7 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { teamsApi, type Team } from '@/api/teams'
+import { useAuthStore } from '@/stores/auth'
 import { hasRole, projectsApi, type Project, type ProjectRole } from '@/api/projects'
 
 /**
@@ -97,6 +98,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 
   /** 라우트가 바뀔 때 레이아웃이 부릅니다. 프로젝트 화면이면 그 프로젝트의 팀도 같이 맞춥니다. */
   async function syncFromRoute(params: { teamId?: number | null; projectId?: number | null }) {
+    // 로그인 전(첫 진입·로그인 화면)에는 부르지 않습니다. 401이 로그인 이동과 겹치지 않게 합니다.
+    if (!devDemo && !useAuthStore().isLoggedIn) return
     currentProjectId.value = params.projectId ?? null
     if (params.projectId != null) {
       if (project.value?.id !== params.projectId) {
