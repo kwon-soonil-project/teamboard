@@ -9,6 +9,11 @@ const router = createRouter({
       name: 'home',
       component: HomeView,
     },
+    {
+      path: '/projects/:projectId/meetings',
+      name: 'project-meetings',
+      component: () => import('@/views/meetings/MeetingsView.vue'),
+    },
   ],
 })
 
