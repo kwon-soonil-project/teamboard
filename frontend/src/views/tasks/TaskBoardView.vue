@@ -133,12 +133,15 @@ const milestoneName = (id: number) => milestones.find((m) => m.id === id)?.title
           @drop.prevent.stop="onDrop(col.status, t.id)"
         >
           <div class="tasks__title">{{ t.title }}</div>
+          <div class="tasks__assignee" data-test="task-assignee">
+            <el-avatar :size="20" class="tasks__avatar">{{ t.assignee.slice(0, 1) }}</el-avatar>
+            <span>{{ t.assignee }}</span>
+          </div>
           <div class="tasks__meta">
             <el-tag size="small" :type="priorityTag[t.priority]">{{ priorityLabel[t.priority] }}</el-tag>
             <span :class="{ tasks__late: t.status !== 'DONE' && t.dueDate <= TODAY }">
               ~{{ t.dueDate.slice(5) }}
             </span>
-            <el-avatar :size="22" class="tasks__avatar">{{ t.assignee.slice(0, 1) }}</el-avatar>
           </div>
         </el-card>
         <div v-if="!col.items.length" class="tasks__empty">여기로 끌어다 놓기</div>
@@ -228,14 +231,22 @@ const milestoneName = (id: number) => milestones.find((m) => m.id === id)?.title
 }
 .tasks__meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--tb-space-2);
   font-size: var(--tb-font-caption);
   color: var(--el-text-color-secondary);
 }
+.tasks__assignee {
+  display: flex;
+  margin-bottom: var(--tb-space-2);
+  align-items: center;
+  gap: var(--tb-space-1);
+  color: var(--el-text-color-regular);
+  white-space: nowrap;
+}
 .tasks__avatar {
-  margin-left: auto;
-  font-size: 11px;
+  font-size: 10px;
 }
 .tasks__late {
   color: var(--el-color-danger);
