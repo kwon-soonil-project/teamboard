@@ -57,6 +57,13 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/schedule/ScheduleView.vue'),
         meta: { title: '일정' },
       },
+      // 회의 (회의 기능 담당)
+      {
+        path: 'meetings',
+        name: 'meetings',
+        component: () => import('@/views/meetings/MeetingsView.vue'),
+        meta: { title: '회의' },
+      },
       // 활동 피드 (실시간·알림 기능 담당)
       {
         path: 'activity',

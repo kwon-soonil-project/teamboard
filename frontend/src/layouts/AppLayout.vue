@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { watch } from 'vue'
+import { computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import AppHeader from '@/components/layout/AppHeader.vue'
+import ProjectPresence from '@/components/realtime/ProjectPresence.vue'
 import { useWorkspaceStore } from '@/stores/workspace'
 
 /**
@@ -16,6 +17,8 @@ function toId(value: unknown): number | null {
   return Number.isFinite(n) && n > 0 ? n : null
 }
 
+const projectId = computed(() => toId(route.params.projectId))
+
 watch(
   () => [route.params.teamId, route.params.projectId],
   ([teamId, projectId]) =>
@@ -26,7 +29,11 @@ watch(
 
 <template>
   <div class="app-layout">
-    <AppHeader />
+    <AppHeader>
+      <template v-if="projectId" #presence>
+        <ProjectPresence :project-id="projectId" />
+      </template>
+    </AppHeader>
     <div class="app-layout__body">
       <slot />
     </div>

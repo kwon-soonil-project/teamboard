@@ -75,7 +75,7 @@ cd collab && npm test
 | 앱 | 환경변수 |
 | --- | --- |
 | docker-compose | `.env.example` 참고 (`.env`로 복사해 수정) |
-| backend | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD`, `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET`, `CORS_ALLOWED_ORIGINS` |
+| backend | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD`, `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET`, `CORS_ALLOWED_ORIGINS`, `COLLAB_URL`, `COLLAB_INTERNAL_SECRET`(collab 과 같은 값) |
 | collab | `collab/.env.example` 참고 |
 | frontend | `VITE_API_BASE_URL`, `VITE_COLLAB_HTTP_URL` (개발 중에는 비워 두면 Vite 프록시 사용) |
 
@@ -83,3 +83,25 @@ cd collab && npm test
 
 - MinIO 공식 Docker Hub 이미지가 더 이상 배포되지 않아, 개발용으로는 커뮤니티 포크 `pgsty/minio`를 버전 고정해 씁니다. 운영은 Cloudflare R2(S3 API 호환)를 쓰므로 코드 변경 없이 설정만 바꾸면 됩니다.
 - 배포 설정은 아직 없습니다. 개발을 마친 뒤 배포 환경을 정합니다.
+
+## 실시간 반영과 알림 (다른 기능에서 쓰는 법)
+
+**변경 이벤트** — 서비스의 `@Transactional` 메서드 안에서 부르면 커밋된 뒤에만 `/topic/projects/{projectId}` 로 나갑니다.
+
+```java
+projectEvents.publish(projectId, ProjectEventTypes.TASK_UPDATED, task.getId(), task.getVersion(),
+        actorId, TaskResponse.from(task));
+```
+
+**알림** — 알림함에 저장하고 커밋 뒤 받는 사람의 `/user/queue/notifications` 로 보냅니다. `actorId` 본인은 빠집니다.
+
+```java
+notificationService.send(new NotificationRequest(assigneeIds, NotificationType.TASK_ASSIGNED,
+        projectId, "TASK", task.getId(), "'" + task.getTitle() + "' 작업에 배정되었습니다.", actorId));
+```
+
+**회의 30분 전 알림** — 회의 기능이 `MeetingReminderSource` 빈을 구현하면 1분마다 도는 스케줄러가 회차별로 한 번 보냅니다.
+
+**프론트** — 프로젝트 화면에서 `useProjectSocket(projectId)` 로 이벤트(`on('TASK_UPDATED', ...)`)와 접속자(`viewers`)를 받습니다. 실시간 연결은 로그인 스토어가 로그인·로그아웃 때 알아서 켜고 끕니다.
+
+**권한** — STOMP 연결은 로그인 JWT 로 인증하고, 프로젝트 토픽은 그 프로젝트 멤버만 구독할 수 있습니다. 프로젝트에서 빠지면 서버가 그 사람의 구독을 바로 끊습니다.

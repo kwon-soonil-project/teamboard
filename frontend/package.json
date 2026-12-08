@@ -17,12 +17,19 @@
   },
   "dependencies": {
     "@element-plus/icons-vue": "^2.3.2",
+    "@hocuspocus/provider": "^4.10.0",
     "@stomp/stompjs": "^7.5.0",
+    "@tiptap/extension-collaboration": "^3.35.2",
+    "@tiptap/extension-collaboration-caret": "^3.35.2",
+    "@tiptap/starter-kit": "^3.35.2",
+    "@tiptap/vue-3": "^3.35.2",
+    "@tiptap/y-tiptap": "^3.3.2",
     "axios": "^1.22.0",
     "element-plus": "^2.14.9",
     "pinia": "^4.0.3",
     "vue": "^3.5.42",
-    "vue-router": "^5.3.1"
+    "vue-router": "^5.3.1",
+    "yjs": "^13.6.33"
   },
   "devDependencies": {
     "@tsconfig/node24": "^24.0.5",
