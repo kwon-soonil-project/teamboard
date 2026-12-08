@@ -6,6 +6,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
+import com.teamboard.domain.user.AccountType;
+
 public final class TeamDtos {
 
     private TeamDtos() {
@@ -33,6 +35,7 @@ public final class TeamDtos {
     public record ChangeTeamRoleRequest(@NotNull TeamRole role) {
     }
 
-    public record TeamMemberResponse(Long userId, String name, String email, TeamRole role, LocalDateTime joinedAt) {
+    public record TeamMemberResponse(Long userId, String name, String email, TeamRole role, LocalDateTime joinedAt,
+            AccountType accountType) {
     }
 }

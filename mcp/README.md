@@ -3,12 +3,12 @@
 AI 에이전트(Claude 등)가 TeamBoard 를 팀원처럼 쓰게 해 주는 MCP 서버입니다.
 TeamBoard REST API(`/api/v1`)를 에이전트 API 키로 부르고, 작업·일정·회의·문서를 도구로 내놓습니다.
 
-> 백엔드의 에이전트 계정·API 키, 문서 마크다운 API(`/documents/{id}/markdown`)는 다음 PR 에서 붙습니다.
-> 그 전까지는 가짜 서버로만 테스트합니다. 설계: https://claude.ai/artifact/MgzA3GJrcaoUZApBYqdm1d
+> 문서 도구(read/update/append)가 쓰는 마크다운 API(`/documents/{id}/markdown`)는 문서 PR(#8)이 합쳐진 뒤 붙습니다.
+> 설계: https://claude.ai/artifact/MgzA3GJrcaoUZApBYqdm1d
 
 ## 준비
 
-1. TeamBoard 팀 설정 > 에이전트 에서 에이전트를 추가하고 API 키(`tb_agent_...`)를 발급합니다.
+1. TeamBoard 팀 설정 > AI 에이전트 에서 에이전트를 추가하고 API 키(`tb_agent_...`)를 발급합니다(팀 OWNER·ADMIN). 발급 창에서 Claude Code 연결 명령을 바로 복사할 수 있습니다.
 2. 에이전트를 쓸 프로젝트에 EDITOR 또는 VIEWER 로 넣습니다.
 3. `npm ci` (Node 22.18 이상, TypeScript 를 빌드 없이 바로 실행)
 

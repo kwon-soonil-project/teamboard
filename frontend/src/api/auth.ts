@@ -1,10 +1,14 @@
 import { http } from './http'
 
+/** HUMAN 은 사람, AGENT 는 AI 에이전트 팀원 (화면에서 "AI" 배지) */
+export type AccountType = 'HUMAN' | 'AGENT'
+
 export interface User {
   id: number
   email: string
   name: string
   profileImageUrl: string | null
+  accountType: AccountType
 }
 
 export interface TokenResponse {

@@ -1,3 +1,4 @@
+import type { AccountType } from './auth'
 import { http } from './http'
 
 export type ProjectRole = 'MANAGER' | 'EDITOR' | 'VIEWER'
@@ -24,6 +25,7 @@ export interface ProjectMember {
   email: string | null
   role: ProjectRole
   addedAt: string
+  accountType: AccountType
 }
 
 export interface ProjectPayload {

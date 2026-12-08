@@ -7,6 +7,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
+import com.teamboard.domain.user.AccountType;
+
 public final class ProjectDtos {
 
     private ProjectDtos() {
@@ -41,7 +43,7 @@ public final class ProjectDtos {
     }
 
     public record ProjectMemberResponse(Long userId, String name, String email, ProjectRole role,
-            LocalDateTime addedAt) {
+            LocalDateTime addedAt, AccountType accountType) {
     }
 
     public record PutProjectMemberRequest(@NotNull ProjectRole role) {

@@ -2,21 +2,32 @@ package com.teamboard.global.config;
 
 import java.util.List;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
+import org.springframework.security.oauth2.server.resource.authentication.BearerTokenAuthenticationToken;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationProvider;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import com.teamboard.domain.agent.AgentKeyAuthenticator;
+import com.teamboard.domain.agent.AgentKeys;
+import com.teamboard.domain.agent.AgentRequestGuard;
 import com.teamboard.global.security.JsonSecurityErrorHandler;
 import com.teamboard.global.security.JwtConfig;
 
@@ -41,8 +52,11 @@ public class SecurityConfig {
     };
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, JsonSecurityErrorHandler errorHandler)
-            throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity http, JsonSecurityErrorHandler errorHandler,
+            JwtDecoder jwtDecoder, ObjectProvider<AgentKeyAuthenticator> agentKeyAuthenticator,
+            @Value("${teamboard.agent.rate-limit-per-minute:120}") int agentRateLimit) throws Exception {
+        AuthenticationManager bearerManager = bearerAuthenticationManager(jwtDecoder,
+                agentKeyAuthenticator.getIfAvailable());
         http
                 .csrf(AbstractHttpConfigurer::disable)
                 .cors(Customizer.withDefaults())
@@ -54,13 +68,32 @@ public class SecurityConfig {
                         .authenticationEntryPoint(errorHandler)
                         .accessDeniedHandler(errorHandler))
                 .oauth2ResourceServer(o -> o
-                        .jwt(Customizer.withDefaults())
+                        .authenticationManagerResolver(request -> bearerManager)
                         .authenticationEntryPoint(errorHandler)
                         .accessDeniedHandler(errorHandler))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(PUBLIC_PATHS).permitAll()
-                        .anyRequest().authenticated());
+                        .anyRequest().authenticated())
+                .addFilterAfter(new AgentRequestGuard(errorHandler, agentRateLimit),
+                        BearerTokenAuthenticationFilter.class);
         return http.build();
+    }
+
+    /**
+     * Bearer 토큰이 {@code tb_agent_} 로 시작하면 에이전트 API 키로, 아니면 사람의 JWT 로 확인합니다.
+     * 두 경우 모두 인증 이름은 users.id 입니다. ({@code @WebMvcTest} 처럼 에이전트 빈이 없으면 JWT 만 받습니다.)
+     */
+    static AuthenticationManager bearerAuthenticationManager(JwtDecoder jwtDecoder,
+            AgentKeyAuthenticator agentKeyAuthenticator) {
+        AuthenticationManager jwtManager = new ProviderManager(new JwtAuthenticationProvider(jwtDecoder));
+        return authentication -> {
+            String token = ((BearerTokenAuthenticationToken) authentication).getToken();
+            if (agentKeyAuthenticator != null && AgentKeys.looksLikeKey(token)) {
+                return agentKeyAuthenticator.authenticate(token)
+                        .orElseThrow(() -> new InvalidBearerTokenException("API 키가 유효하지 않습니다."));
+            }
+            return jwtManager.authenticate(authentication);
+        };
     }
 
     @Bean

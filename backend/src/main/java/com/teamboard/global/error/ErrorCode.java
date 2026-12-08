@@ -38,7 +38,13 @@ public enum ErrorCode {
     LAST_PROJECT_MANAGER(HttpStatus.CONFLICT, "프로젝트에는 MANAGER가 한 명 이상 있어야 합니다."),
     INVITATION_NOT_FOUND(HttpStatus.NOT_FOUND, "초대를 찾을 수 없습니다."),
     INVITATION_EXPIRED(HttpStatus.GONE, "만료되었거나 더 이상 쓸 수 없는 초대입니다."),
-    INVITATION_EMAIL_MISMATCH(HttpStatus.FORBIDDEN, "초대받은 이메일 계정으로 로그인해야 수락할 수 있습니다.");
+    INVITATION_EMAIL_MISMATCH(HttpStatus.FORBIDDEN, "초대받은 이메일 계정으로 로그인해야 수락할 수 있습니다."),
+    // AI 에이전트
+    AGENT_NOT_FOUND(HttpStatus.NOT_FOUND, "에이전트를 찾을 수 없습니다."),
+    AGENT_KEY_NOT_FOUND(HttpStatus.NOT_FOUND, "API 키를 찾을 수 없습니다."),
+    AGENT_FORBIDDEN(HttpStatus.FORBIDDEN, "AI 에이전트는 이 기능을 쓸 수 없습니다."),
+    AGENT_ROLE_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "AI 에이전트는 팀 MEMBER, 프로젝트 EDITOR·VIEWER 역할만 받을 수 있습니다."),
+    TOO_MANY_REQUESTS(HttpStatus.TOO_MANY_REQUESTS, "요청이 너무 많습니다. 잠시 뒤 다시 시도해 주세요.");
 
     private final HttpStatus status;
     private final String message;
