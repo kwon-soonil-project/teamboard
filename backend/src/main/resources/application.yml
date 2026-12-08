@@ -45,6 +45,9 @@ teamboard:
     refresh-token-ttl: ${JWT_REFRESH_TTL:14d}
     # 리프레시 토큰 쿠키의 Secure 속성. HTTPS 로 배포하면 true.
     refresh-cookie-secure: ${JWT_REFRESH_COOKIE_SECURE:false}
+  notification:
+    meeting-reminder:
+      enabled: ${MEETING_REMINDER_ENABLED:true}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
   storage:

@@ -90,3 +90,7 @@ INSERT INTO document_templates (project_id, name, description, category, content
  '# API 명세\n\n## 엔드포인트\n\n### `GET /api/v1/...`\n\n설명:\n\n요청:\n\n```json\n{}\n```\n\n응답:\n\n```json\n{}\n```\n', NOW(6), NOW(6)),
 (NULL, '회고', '잘한 점·아쉬운 점·다음에 할 일', 'ETC',
  '# 회고\n\n## 잘한 점\n\n- \n\n## 아쉬운 점\n\n- \n\n## 다음에 해 볼 것\n\n- \n', NOW(6), NOW(6));
+
+-- 회의록 문서 연결 (회의 기능 마이그레이션에서 미뤄 둔 FK). 문서가 지워지면 연결만 끊습니다.
+ALTER TABLE meetings
+    ADD CONSTRAINT fk_meetings_minutes_document FOREIGN KEY (minutes_document_id) REFERENCES documents (id) ON DELETE SET NULL;

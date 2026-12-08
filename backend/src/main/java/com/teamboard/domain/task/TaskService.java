@@ -1,0 +1,262 @@
+package com.teamboard.domain.task;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import org.springframework.data.domain.Sort;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.teamboard.domain.milestone.MilestoneRepository;
+import com.teamboard.domain.notification.NotificationRequest;
+import com.teamboard.domain.notification.NotificationService;
+import com.teamboard.domain.notification.NotificationType;
+import com.teamboard.domain.project.ProjectRole;
+import com.teamboard.domain.project.permission.ProjectAccess;
+import com.teamboard.domain.task.dto.AssigneeSummary;
+import com.teamboard.domain.task.dto.TaskCreateRequest;
+import com.teamboard.domain.task.dto.TaskMoveRequest;
+import com.teamboard.domain.task.dto.TaskResponse;
+import com.teamboard.domain.task.dto.TaskSearchCondition;
+import com.teamboard.domain.task.dto.TaskUpdateRequest;
+import com.teamboard.global.error.ApiException;
+import com.teamboard.global.error.ErrorCode;
+import com.teamboard.global.realtime.ProjectEventPublisher;
+import com.teamboard.global.realtime.ProjectEventTypes;
+
+import lombok.RequiredArgsConstructor;
+
+/**
+ * 작업 생성·조회·수정·삭제.
+ * <p>
+ * 권한: 열람 VIEWER, 생성·수정 EDITOR, 삭제는 본인이 만든 작업이면 EDITOR, 아니면 MANAGER.
+ * 변경은 {@link ProjectEventPublisher}로 커밋 뒤 프로젝트 구독자에게 알립니다.
+ */
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class TaskService {
+
+    private final TaskRepository taskRepository;
+    private final MilestoneRepository milestoneRepository;
+    private final ProjectAccess projectAccess;
+    private final ProjectEventPublisher eventPublisher;
+    private final NotificationService notificationService;
+    private final AssigneeDirectory assigneeDirectory;
+
+    public List<TaskResponse> list(Long projectId, Long userId, TaskSearchCondition condition) {
+        projectAccess.require(projectId, userId, ProjectRole.VIEWER);
+        return toResponses(taskRepository
+                .findAll(TaskSpecs.search(projectId, condition), Sort.by("sortOrder", "id"))
+                .stream().distinct().toList());
+    }
+
+    public TaskResponse get(Long projectId, Long userId, Long taskId) {
+        projectAccess.require(projectId, userId, ProjectRole.VIEWER);
+        return toResponse(load(projectId, taskId));
+    }
+
+    /** 나에게 배정된 끝나지 않은 작업(내가 아직 멤버인 프로젝트만). */
+    public List<TaskResponse> myOpenTasks(Long userId) {
+        return toResponses(taskRepository.findOpenTasksAssignedTo(userId).stream()
+                .filter(t -> projectAccess.findRole(t.getProjectId(), userId).isPresent())
+                .toList());
+    }
+
+    @Transactional
+    public TaskResponse create(Long projectId, Long userId, TaskCreateRequest req) {
+        projectAccess.require(projectId, userId, ProjectRole.EDITOR);
+        if (req.parentId() != null) {
+            Task parent = taskRepository.findByIdAndProjectId(req.parentId(), projectId)
+                    .orElseThrow(() -> invalid("parentId", "상위 작업을 찾을 수 없습니다."));
+            if (parent.getParentId() != null) {
+                throw invalid("parentId", "하위 작업 아래에는 작업을 만들 수 없습니다.");
+            }
+        }
+        checkMilestone(projectId, req.milestoneId());
+        checkDates(req.startDate(), req.dueDate());
+
+        Task task = new Task(projectId, req.parentId(), req.title().strip(), userId);
+        task.changeDescription(req.description());
+        task.changeMilestone(req.milestoneId());
+        if (req.priority() != null) {
+            task.changePriority(req.priority());
+        }
+        task.changeSchedule(req.startDate(), req.dueDate());
+        if (req.progress() != null) {
+            task.changeProgress(req.progress());
+        }
+        if (req.status() != null) {
+            task.changeStatus(req.status());
+        }
+        task.changeSortOrder(req.sortOrder() != null ? req.sortOrder() : taskRepository.maxSortOrder(projectId) + 1);
+        Set<Long> added = Set.of();
+        if (req.assigneeIds() != null) {
+            checkAssignees(projectId, req.assigneeIds());
+            added = task.replaceAssignees(req.assigneeIds());
+        }
+        taskRepository.saveAndFlush(task);
+
+        TaskResponse res = toResponse(task);
+        eventPublisher.publish(projectId, ProjectEventTypes.TASK_CREATED, task.getId(), task.getVersion(), userId, res);
+        notifyAssigned(task, added, userId);
+        return res;
+    }
+
+    @Transactional
+    public TaskResponse update(Long projectId, Long userId, Long taskId, TaskUpdateRequest req) {
+        projectAccess.require(projectId, userId, ProjectRole.EDITOR);
+        Task task = load(projectId, taskId);
+        checkVersion(task, req.getVersion());
+
+        if (req.getTitle() != null) {
+            task.changeTitle(req.getTitle().strip());
+        }
+        if (req.getDescription() != null) {
+            task.changeDescription(req.getDescription().orElse(null));
+        }
+        if (req.getMilestoneId() != null) {
+            Long milestoneId = req.getMilestoneId().orElse(null);
+            checkMilestone(projectId, milestoneId);
+            task.changeMilestone(milestoneId);
+        }
+        if (req.getStartDate() != null || req.getDueDate() != null) {
+            var start = req.getStartDate() != null ? req.getStartDate().orElse(null) : task.getStartDate();
+            var due = req.getDueDate() != null ? req.getDueDate().orElse(null) : task.getDueDate();
+            checkDates(start, due);
+            task.changeSchedule(start, due);
+        }
+        if (req.getPriority() != null) {
+            task.changePriority(req.getPriority());
+        }
+        if (req.getProgress() != null) {
+            task.changeProgress(req.getProgress());
+        }
+        if (req.getStatus() != null) {
+            task.changeStatus(req.getStatus());
+        }
+        if (req.getSortOrder() != null) {
+            task.changeSortOrder(req.getSortOrder());
+        }
+        Set<Long> added = Set.of();
+        if (req.getAssigneeIds() != null) {
+            checkAssignees(projectId, req.getAssigneeIds());
+            added = task.replaceAssignees(req.getAssigneeIds());
+        }
+        flush(task);
+
+        TaskResponse res = toResponse(task);
+        eventPublisher.publish(projectId, ProjectEventTypes.TASK_UPDATED, task.getId(), task.getVersion(), userId, res);
+        notifyAssigned(task, added, userId);
+        return res;
+    }
+
+    @Transactional
+    public TaskResponse move(Long projectId, Long userId, Long taskId, TaskMoveRequest req) {
+        projectAccess.require(projectId, userId, ProjectRole.EDITOR);
+        Task task = load(projectId, taskId);
+        checkVersion(task, req.version());
+        task.changeStatus(req.status());
+        if (req.sortOrder() != null) {
+            task.changeSortOrder(req.sortOrder());
+        }
+        flush(task);
+
+        TaskResponse res = toResponse(task);
+        eventPublisher.publish(projectId, ProjectEventTypes.TASK_MOVED, task.getId(), task.getVersion(), userId, res);
+        return res;
+    }
+
+    @Transactional
+    public void delete(Long projectId, Long userId, Long taskId) {
+        ProjectRole role = projectAccess.require(projectId, userId, ProjectRole.EDITOR);
+        Task task = load(projectId, taskId);
+        if (role != ProjectRole.MANAGER && !task.getCreatedBy().equals(userId)) {
+            throw new ApiException(ErrorCode.FORBIDDEN, "본인이 만든 작업만 삭제할 수 있습니다.");
+        }
+        List<Long> deletedIds = new ArrayList<>();
+        List<Task> children = taskRepository.findAllByParentId(task.getId());
+        children.sort(Comparator.comparing(Task::getId));
+        children.forEach(c -> deletedIds.add(c.getId()));
+        deletedIds.addFirst(task.getId());
+        taskRepository.deleteAll(children);
+        taskRepository.delete(task);
+        taskRepository.flush();
+
+        eventPublisher.publish(projectId, ProjectEventTypes.TASK_DELETED, task.getId(), null, userId,
+                Map.of("deletedIds", deletedIds));
+    }
+
+    private TaskResponse toResponse(Task task) {
+        return TaskResponse.from(task, assigneeDirectory.find(task.assigneeIds()));
+    }
+
+    /** 담당자 이름을 한 번에 조회해 채웁니다. */
+    private List<TaskResponse> toResponses(List<Task> tasks) {
+        Set<Long> userIds = new LinkedHashSet<>();
+        tasks.forEach(t -> userIds.addAll(t.assigneeIds()));
+        var directory = userIds.isEmpty() ? Map.<Long, AssigneeSummary>of() : assigneeDirectory.find(userIds);
+        return tasks.stream().map(t -> TaskResponse.from(t, directory)).toList();
+    }
+
+    private Task load(Long projectId, Long taskId) {
+        return taskRepository.findByIdAndProjectId(taskId, projectId)
+                .orElseThrow(() -> new ApiException(ErrorCode.TASK_NOT_FOUND, "작업을 찾을 수 없습니다."));
+    }
+
+    private void checkVersion(Task task, Long version) {
+        if (!task.getVersion().equals(version)) {
+            throw conflict(task);
+        }
+    }
+
+    private void flush(Task task) {
+        try {
+            taskRepository.saveAndFlush(task);
+        } catch (ObjectOptimisticLockingFailureException e) {
+            throw new ApiException(ErrorCode.TASK_CONFLICT, "다른 사람이 먼저 작업을 수정했습니다. 최신 내용을 확인해 주세요.");
+        }
+    }
+
+    private ApiException conflict(Task current) {
+        return new ApiException(ErrorCode.TASK_CONFLICT, "다른 사람이 먼저 작업을 수정했습니다. 최신 내용을 확인해 주세요.",
+                Map.of("current", toResponse(current)));
+    }
+
+    private void checkMilestone(Long projectId, Long milestoneId) {
+        if (milestoneId != null && !milestoneRepository.existsByIdAndProjectId(milestoneId, projectId)) {
+            throw invalid("milestoneId", "마일스톤을 찾을 수 없습니다.");
+        }
+    }
+
+    private void checkDates(java.time.LocalDate start, java.time.LocalDate due) {
+        if (start != null && due != null && start.isAfter(due)) {
+            throw invalid("dueDate", "마감일은 시작일보다 빠를 수 없습니다.");
+        }
+    }
+
+    private void checkAssignees(Long projectId, List<Long> userIds) {
+        for (Long id : new LinkedHashSet<>(userIds)) {
+            if (id == null || projectAccess.findRole(projectId, id).isEmpty()) {
+                throw invalid("assigneeIds", "담당자는 프로젝트 멤버만 지정할 수 있습니다.");
+            }
+        }
+    }
+
+    private void notifyAssigned(Task task, Set<Long> added, Long actorId) {
+        if (added.isEmpty()) {
+            return;
+        }
+        notificationService.send(new NotificationRequest(added, NotificationType.TASK_ASSIGNED, task.getProjectId(),
+                "TASK", task.getId(), "'" + task.getTitle() + "' 작업의 담당자가 되었습니다.", actorId));
+    }
+
+    private static ApiException invalid(String field, String message) {
+        return new ApiException(ErrorCode.INVALID_INPUT, message, Map.of("field", field));
+    }
+}

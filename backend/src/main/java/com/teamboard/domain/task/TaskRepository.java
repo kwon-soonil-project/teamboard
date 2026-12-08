@@ -1,0 +1,51 @@
+package com.teamboard.domain.task;
+
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+public interface TaskRepository extends JpaRepository<Task, Long>, JpaSpecificationExecutor<Task> {
+
+    Optional<Task> findByIdAndProjectId(Long id, Long projectId);
+
+    List<Task> findAllByParentId(Long parentId);
+
+    @Query("select coalesce(max(t.sortOrder), 0) from Task t where t.projectId = :projectId")
+    double maxSortOrder(@Param("projectId") Long projectId);
+
+    /** 마일스톤 삭제 시 소속 작업을 떼어 내고 버전을 올립니다(열려 있는 화면의 수정이 409가 되도록). */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update Task t set t.milestoneId = null, t.version = t.version + 1 where t.milestoneId = :milestoneId")
+    int detachMilestone(@Param("milestoneId") Long milestoneId);
+
+    @Query("""
+            select t from Task t join t.assignees a
+            where a.userId = :userId and t.status <> com.teamboard.domain.task.TaskStatus.DONE
+            order by t.dueDate asc nulls last, t.id asc
+            """)
+    List<Task> findOpenTasksAssignedTo(@Param("userId") Long userId);
+
+    @Query("""
+            select t.milestoneId as milestoneId, count(t) as total,
+                   sum(case when t.status = com.teamboard.domain.task.TaskStatus.DONE then 1 else 0 end) as done
+            from Task t
+            where t.projectId = :projectId and t.milestoneId in :milestoneIds
+            group by t.milestoneId
+            """)
+    List<MilestoneTaskCount> countByMilestones(@Param("projectId") Long projectId,
+            @Param("milestoneIds") Collection<Long> milestoneIds);
+
+    interface MilestoneTaskCount {
+        Long getMilestoneId();
+
+        long getTotal();
+
+        long getDone();
+    }
+}
