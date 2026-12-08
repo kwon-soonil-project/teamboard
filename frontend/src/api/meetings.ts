@@ -1,0 +1,150 @@
+import { http } from './http'
+
+/** 시각은 서버 시간대(Asia/Seoul) 기준 'YYYY-MM-DDTHH:mm:ss' 문자열입니다. */
+export type LocalDateTime = string
+
+export type AttendeeResponse = 'PENDING' | 'ACCEPTED' | 'DECLINED' | 'TENTATIVE'
+export type EditScope = 'THIS' | 'FOLLOWING' | 'ALL'
+export type Frequency = 'DAILY' | 'WEEKLY' | 'MONTHLY'
+export type DayOfWeek =
+  'MONDAY' | 'TUESDAY' | 'WEDNESDAY' | 'THURSDAY' | 'FRIDAY' | 'SATURDAY' | 'SUNDAY'
+
+export interface Recurrence {
+  frequency: Frequency
+  interval?: number
+  daysOfWeek?: DayOfWeek[]
+  /** 반복 끝날(포함), 'YYYY-MM-DD' */
+  until: string
+  /** 응답에만 있음 */
+  rrule?: string
+}
+
+/** 목록·캘린더용 회차 한 개 */
+export interface MeetingOccurrence {
+  meetingId: number
+  projectId: number
+  /** 회차 구분 값. 이 회차만 바꾸거나 취소할 때 occurrence 로 보냅니다. */
+  originalStartAt: LocalDateTime
+  startAt: LocalDateTime
+  endAt: LocalDateTime
+  title: string
+  location: string | null
+  meetingUrl: string | null
+  recurring: boolean
+  modified: boolean
+  cancelled: boolean
+  minutesDocumentId: number | null
+  myResponse: AttendeeResponse | null
+  version: number
+}
+
+export interface MeetingDetail {
+  id: number
+  projectId: number
+  title: string
+  agenda: string | null
+  location: string | null
+  meetingUrl: string | null
+  startAt: LocalDateTime
+  endAt: LocalDateTime
+  recurrence: Recurrence | null
+  minutesDocumentId: number | null
+  createdBy: number
+  version: number
+  attendees: { userId: number; response: AttendeeResponse; respondedAt: LocalDateTime | null }[]
+  exceptions: {
+    originalStartAt: LocalDateTime
+    startAt: LocalDateTime | null
+    endAt: LocalDateTime | null
+    cancelled: boolean
+    title: string | null
+  }[]
+  /** occurrence 를 지정해 조회했을 때 그 회차의 실제 값 */
+  occurrence: {
+    originalStartAt: LocalDateTime
+    startAt: LocalDateTime
+    endAt: LocalDateTime
+    title: string
+    agenda: string | null
+    location: string | null
+    meetingUrl: string | null
+    cancelled: boolean
+    modified: boolean
+  } | null
+}
+
+export interface MeetingCreateRequest {
+  title: string
+  agenda?: string | null
+  location?: string | null
+  meetingUrl?: string | null
+  startAt: LocalDateTime
+  endAt: LocalDateTime
+  recurrence?: Recurrence | null
+  attendeeIds?: number[]
+}
+
+/** null/생략한 항목은 바꾸지 않습니다. version 필수. */
+export interface MeetingUpdateRequest extends Partial<MeetingCreateRequest> {
+  version: number
+  removeRecurrence?: boolean
+}
+
+const base = (projectId: number) => `/api/v1/projects/${projectId}/meetings`
+
+export async function listMeetings(projectId: number, from: LocalDateTime, to: LocalDateTime) {
+  const { data } = await http.get<MeetingOccurrence[]>(base(projectId), { params: { from, to } })
+  return data
+}
+
+export async function getMeeting(projectId: number, meetingId: number, occurrence?: LocalDateTime) {
+  const { data } = await http.get<MeetingDetail>(`${base(projectId)}/${meetingId}`, {
+    params: { occurrence },
+  })
+  return data
+}
+
+export async function createMeeting(projectId: number, req: MeetingCreateRequest) {
+  const { data } = await http.post<MeetingDetail>(base(projectId), req)
+  return data
+}
+
+export async function updateMeeting(
+  projectId: number,
+  meetingId: number,
+  req: MeetingUpdateRequest,
+  scope?: EditScope,
+  occurrence?: LocalDateTime,
+) {
+  const { data } = await http.patch<MeetingDetail>(`${base(projectId)}/${meetingId}`, req, {
+    params: { scope, occurrence },
+  })
+  return data
+}
+
+export async function deleteMeeting(
+  projectId: number,
+  meetingId: number,
+  scope?: EditScope,
+  occurrence?: LocalDateTime,
+) {
+  await http.delete(`${base(projectId)}/${meetingId}`, { params: { scope, occurrence } })
+}
+
+export async function respondMeeting(
+  projectId: number,
+  meetingId: number,
+  response: Exclude<AttendeeResponse, 'PENDING'>,
+) {
+  const { data } = await http.put<MeetingDetail>(`${base(projectId)}/${meetingId}/response`, {
+    response,
+  })
+  return data
+}
+
+export async function linkMinutes(projectId: number, meetingId: number, documentId: number | null) {
+  const { data } = await http.put<MeetingDetail>(`${base(projectId)}/${meetingId}/minutes`, {
+    documentId,
+  })
+  return data
+}
