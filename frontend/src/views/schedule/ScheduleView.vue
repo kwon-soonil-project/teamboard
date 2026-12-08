@@ -16,7 +16,7 @@ import { useWorkspaceStore } from '@/stores/workspace'
 import { listMeetings } from '@/api/meetings'
 import { demoTaskData } from '@/mocks/taskDemo'
 import { meetings as demoMeetings } from '@/mocks/projectData'
-import { useProjectSocket } from '@/realtime/useProjectSocket'
+import { useProjectEvents } from '@/realtime/useProjectEvents'
 import { addDays, assigneeShort, dragDates, todayIso, type DragMode } from '@/utils/taskFormat'
 
 const route = useRoute()
@@ -89,16 +89,26 @@ async function load() {
 watch(projectId, load, { immediate: true })
 
 // 실시간: 작업·마일스톤·회의가 바뀌면 잠시 모았다가 다시 불러옵니다.
+const SCHEDULE_EVENTS = [
+  'TASK_CREATED',
+  'TASK_UPDATED',
+  'TASK_MOVED',
+  'TASK_DELETED',
+  'MILESTONE_CREATED',
+  'MILESTONE_UPDATED',
+  'MILESTONE_DELETED',
+  'MEETING_CREATED',
+  'MEETING_UPDATED',
+  'MEETING_DELETED',
+  'MEETING_RESPONSE_UPDATED',
+]
 let reloadTimer: ReturnType<typeof setTimeout> | undefined
 function scheduleReload() {
   clearTimeout(reloadTimer)
   reloadTimer = setTimeout(load, 300)
 }
-const socket = useProjectSocket(projectId)
-socket.on('*', (e) => {
-  if (/^(TASK|MILESTONE|MEETING)_/.test(e.type)) scheduleReload()
-})
-socket.onReconnect(load)
+// 이벤트만 받습니다(useProjectSocket 은 화면을 떠날 때 상단바 접속자까지 지움).
+useProjectEvents(projectId, SCHEDULE_EVENTS, (e) => (e ? scheduleReload() : load()))
 
 // ── 간트 막대 끌기: 가운데를 끌면 옮기고, 양 끝을 끌면 시작일·마감일을 바꿉니다. (EDITOR 이상)
 const workspace = useWorkspaceStore()
