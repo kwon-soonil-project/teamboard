@@ -2,7 +2,7 @@
 /** 문서 화면 아래의 "연결된 작업" 목록. 작업 상세에서 문서를 연결하면 여기에 보입니다. */
 import { ref, watch } from 'vue'
 import { STATUS_LABEL, taskApi, type Task } from '@/api/tasks'
-import { useProjectSocket } from '@/realtime/useProjectSocket'
+import { useProjectEvents } from '@/realtime/useProjectEvents'
 import { assigneeShort } from '@/utils/taskFormat'
 
 const props = defineProps<{ projectId: number; documentId: number }>()
@@ -16,10 +16,11 @@ function load() {
 }
 watch(() => [props.projectId, props.documentId], load, { immediate: true })
 
-const socket = useProjectSocket(() => props.projectId)
-socket.on('*', (e) => {
-  if (e.type.startsWith('TASK_')) load()
-})
+useProjectEvents(
+  () => props.projectId,
+  ['TASK_CREATED', 'TASK_UPDATED', 'TASK_MOVED', 'TASK_DELETED'],
+  () => load(),
+)
 </script>
 
 <template>

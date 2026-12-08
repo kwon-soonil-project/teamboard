@@ -19,7 +19,8 @@ import {
 import { projectsApi, type ProjectMember } from '@/api/projects'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { demoTaskData } from '@/mocks/taskDemo'
-import { useProjectSocket } from '@/realtime/useProjectSocket'
+import { useProjectEvents } from '@/realtime/useProjectEvents'
+import type { ProjectEvent } from '@/realtime/types'
 import { commentApi } from '@/api/comments'
 import TaskDetailDrawer from '@/components/tasks/TaskDetailDrawer.vue'
 import LabelManager from '@/components/tasks/LabelManager.vue'
@@ -107,7 +108,9 @@ function applyTask(task: Task) {
   if (i < 0) tasks.value.push(task)
   else if (tasks.value[i]!.version <= task.version) tasks.value[i] = task
 }
-const socket = useProjectSocket(projectId)
+// 이벤트 종류별 처리. useProjectEvents 는 화면을 떠나도 상단바 접속자 표시를 지우지 않습니다.
+const handlers: Record<string, (e: ProjectEvent) => void> = {}
+const socket = { on: (type: string, fn: (e: ProjectEvent) => void) => void (handlers[type] = fn) }
 socket.on('TASK_CREATED', (e) => applyTask(e.payload as Task))
 socket.on('TASK_UPDATED', (e) => applyTask(e.payload as Task))
 socket.on('TASK_MOVED', (e) => applyTask(e.payload as Task))
@@ -131,7 +134,6 @@ function loadLabels() {
 socket.on('LABEL_CREATED', loadLabels)
 socket.on('LABEL_UPDATED', () => load()) // 카드의 라벨 이름·색도 바뀌므로 작업까지 다시 불러옵니다
 socket.on('LABEL_DELETED', () => load())
-socket.onReconnect(() => load())
 
 // ── 댓글 수(카드의 말풍선)와 작업 상세(댓글) 서랍. 알림의 ?taskId= 로도 열립니다.
 const commentCounts = ref<Record<string, number>>({})
@@ -145,6 +147,10 @@ function loadCommentCounts() {
 watch(projectId, loadCommentCounts, { immediate: true })
 socket.on('COMMENT_CREATED', loadCommentCounts)
 socket.on('COMMENT_DELETED', loadCommentCounts)
+useProjectEvents(projectId, Object.keys(handlers), (e) => {
+  if (e) handlers[e.type]?.(e)
+  else load() // 다시 연결되면 전체를 새로 불러옵니다
+})
 
 const openTaskId = computed<number | null>(() => {
   const raw = Number(route.query.taskId)
