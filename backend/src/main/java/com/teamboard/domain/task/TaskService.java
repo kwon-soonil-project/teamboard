@@ -12,6 +12,8 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.teamboard.domain.activity.ActivityAction;
+import com.teamboard.domain.activity.ActivityLogService;
 import com.teamboard.domain.milestone.MilestoneRepository;
 import com.teamboard.domain.notification.NotificationRequest;
 import com.teamboard.domain.notification.NotificationService;
@@ -48,6 +50,7 @@ public class TaskService {
     private final ProjectEventPublisher eventPublisher;
     private final NotificationService notificationService;
     private final AssigneeDirectory assigneeDirectory;
+    private final ActivityLogService activityLog;
 
     public List<TaskResponse> list(Long projectId, Long userId, TaskSearchCondition condition) {
         projectAccess.require(projectId, userId, ProjectRole.VIEWER);
@@ -104,6 +107,7 @@ public class TaskService {
 
         TaskResponse res = toResponse(task);
         eventPublisher.publish(projectId, ProjectEventTypes.TASK_CREATED, task.getId(), task.getVersion(), userId, res);
+        activityLog.record(projectId, userId, ActivityAction.TASK_CREATED, task.getId(), task.getTitle(), null);
         notifyAssigned(task, added, userId);
         return res;
     }
@@ -113,6 +117,7 @@ public class TaskService {
         projectAccess.require(projectId, userId, ProjectRole.EDITOR);
         Task task = load(projectId, taskId);
         checkVersion(task, req.getVersion());
+        TaskStatus beforeStatus = task.getStatus();
 
         if (req.getTitle() != null) {
             task.changeTitle(req.getTitle().strip());
@@ -152,6 +157,7 @@ public class TaskService {
 
         TaskResponse res = toResponse(task);
         eventPublisher.publish(projectId, ProjectEventTypes.TASK_UPDATED, task.getId(), task.getVersion(), userId, res);
+        recordStatusOr(task, beforeStatus, userId, ActivityAction.TASK_UPDATED);
         notifyAssigned(task, added, userId);
         return res;
     }
@@ -161,6 +167,7 @@ public class TaskService {
         projectAccess.require(projectId, userId, ProjectRole.EDITOR);
         Task task = load(projectId, taskId);
         checkVersion(task, req.version());
+        TaskStatus beforeStatus = task.getStatus();
         task.changeStatus(req.status());
         if (req.sortOrder() != null) {
             task.changeSortOrder(req.sortOrder());
@@ -169,6 +176,7 @@ public class TaskService {
 
         TaskResponse res = toResponse(task);
         eventPublisher.publish(projectId, ProjectEventTypes.TASK_MOVED, task.getId(), task.getVersion(), userId, res);
+        recordStatusOr(task, beforeStatus, userId, null); // 같은 칸 안 순서 바꾸기는 기록하지 않습니다
         return res;
     }
 
@@ -190,6 +198,17 @@ public class TaskService {
 
         eventPublisher.publish(projectId, ProjectEventTypes.TASK_DELETED, task.getId(), null, userId,
                 Map.of("deletedIds", deletedIds));
+        activityLog.record(projectId, userId, ActivityAction.TASK_DELETED, task.getId(), task.getTitle(), null);
+    }
+
+    /** 상태가 바뀌었으면 TASK_STATUS_CHANGED, 아니면 otherwise(null 이면 기록 안 함). */
+    private void recordStatusOr(Task task, TaskStatus beforeStatus, Long userId, ActivityAction otherwise) {
+        if (task.getStatus() != beforeStatus) {
+            activityLog.record(task.getProjectId(), userId, ActivityAction.TASK_STATUS_CHANGED, task.getId(),
+                    task.getTitle(), task.getStatus().name());
+        } else if (otherwise != null) {
+            activityLog.record(task.getProjectId(), userId, otherwise, task.getId(), task.getTitle(), null);
+        }
     }
 
     private TaskResponse toResponse(Task task) {

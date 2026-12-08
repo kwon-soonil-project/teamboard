@@ -9,6 +9,8 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.teamboard.domain.activity.ActivityAction;
+import com.teamboard.domain.activity.ActivityLogService;
 import com.teamboard.domain.milestone.dto.MilestoneCreateRequest;
 import com.teamboard.domain.milestone.dto.MilestoneResponse;
 import com.teamboard.domain.milestone.dto.MilestoneUpdateRequest;
@@ -33,6 +35,7 @@ public class MilestoneService {
     private final TaskRepository taskRepository;
     private final ProjectAccess projectAccess;
     private final ProjectEventPublisher eventPublisher;
+    private final ActivityLogService activityLog;
 
     public List<MilestoneResponse> list(Long projectId, Long userId) {
         projectAccess.require(projectId, userId, ProjectRole.VIEWER);
@@ -59,6 +62,7 @@ public class MilestoneService {
                 new Milestone(projectId, req.name().strip(), req.description(), req.dueDate(), userId));
         MilestoneResponse res = MilestoneResponse.of(m, 0, 0);
         eventPublisher.publish(projectId, ProjectEventTypes.MILESTONE_CREATED, m.getId(), m.getVersion(), userId, res);
+        activityLog.record(projectId, userId, ActivityAction.MILESTONE_CREATED, m.getId(), m.getName(), null);
         return res;
     }
 
@@ -89,6 +93,7 @@ public class MilestoneService {
         }
         MilestoneResponse res = withProgress(projectId, List.of(m)).getFirst();
         eventPublisher.publish(projectId, ProjectEventTypes.MILESTONE_UPDATED, m.getId(), m.getVersion(), userId, res);
+        activityLog.record(projectId, userId, ActivityAction.MILESTONE_UPDATED, m.getId(), m.getName(), null);
         return res;
     }
 
@@ -101,6 +106,7 @@ public class MilestoneService {
         milestoneRepository.flush();
         eventPublisher.publish(projectId, ProjectEventTypes.MILESTONE_DELETED, milestoneId, null, userId,
                 Map.of("deletedIds", List.of(milestoneId)));
+        activityLog.record(projectId, userId, ActivityAction.MILESTONE_DELETED, milestoneId, m.getName(), null);
     }
 
     private Milestone load(Long projectId, Long milestoneId) {

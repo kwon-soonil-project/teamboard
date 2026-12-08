@@ -11,6 +11,7 @@ export {}
 /* prettier-ignore */
 declare module 'vue' {
   export interface GlobalComponents {
+    ActivityList: typeof import('./components/activity/ActivityList.vue')['default']
     AppHeader: typeof import('./components/layout/AppHeader.vue')['default']
     CollabEditor: typeof import('./components/docs/CollabEditor.vue')['default']
     ElAlert: typeof import('element-plus/es')['ElAlert']

@@ -7,6 +7,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import com.teamboard.domain.activity.ActivityAction;
+import com.teamboard.domain.activity.ActivityLogService;
 import com.teamboard.domain.document.template.DocumentTemplate;
 import com.teamboard.domain.document.template.DocumentTemplateService;
 import com.teamboard.domain.project.ProjectRole;
@@ -27,6 +29,7 @@ public class DocumentService {
     private final DocumentTemplateService templateService;
     private final ProjectAccess projectAccess;
     private final ProjectEventPublisher eventPublisher;
+    private final ActivityLogService activityLog;
 
     public List<DocumentDto.Summary> list(Long projectId, Long userId, DocumentCategory category, String q) {
         projectAccess.require(projectId, userId, ProjectRole.VIEWER);
@@ -59,6 +62,7 @@ public class DocumentService {
 
         eventPublisher.publish(projectId, ProjectEventTypes.DOCUMENT_CREATED, doc.getId(), doc.getVersion(), userId,
                 summaryPayload(doc));
+        activityLog.record(projectId, userId, ActivityAction.DOCUMENT_CREATED, doc.getId(), doc.getTitle(), null);
         return DocumentDto.Detail.of(doc, role, true);
     }
 
@@ -82,6 +86,7 @@ public class DocumentService {
 
         eventPublisher.publish(projectId, ProjectEventTypes.DOCUMENT_UPDATED, doc.getId(), doc.getVersion(), userId,
                 summaryPayload(doc));
+        activityLog.record(projectId, userId, ActivityAction.DOCUMENT_UPDATED, doc.getId(), doc.getTitle(), null);
         return DocumentDto.Detail.of(doc, role, canDelete(role, doc, userId));
     }
 
@@ -95,6 +100,7 @@ public class DocumentService {
 
         eventPublisher.publish(projectId, ProjectEventTypes.DOCUMENT_MOVED, doc.getId(), doc.getVersion(), userId,
                 summaryPayload(doc));
+        activityLog.record(projectId, userId, ActivityAction.DOCUMENT_MOVED, doc.getId(), doc.getTitle(), null);
         return DocumentDto.Detail.of(doc, role, canDelete(role, doc, userId));
     }
 
@@ -115,6 +121,7 @@ public class DocumentService {
         doc.softDelete(now);
         eventPublisher.publish(projectId, ProjectEventTypes.DOCUMENT_DELETED, doc.getId(), doc.getVersion(), userId,
                 null);
+        activityLog.record(projectId, userId, ActivityAction.DOCUMENT_DELETED, doc.getId(), doc.getTitle(), null);
     }
 
     /** Markdown 내보내기 */
