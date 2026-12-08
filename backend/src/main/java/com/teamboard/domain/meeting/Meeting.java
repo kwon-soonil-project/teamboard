@@ -13,12 +13,12 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.hibernate.annotations.BatchSize;
-import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.UpdateTimestamp;
 
 import com.teamboard.domain.meeting.recurrence.RecurrenceRule;
 
 import jakarta.persistence.CascadeType;
+import com.teamboard.global.entity.BaseTimeEntity;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -39,7 +39,7 @@ import lombok.NoArgsConstructor;
 @Table(name = "meetings")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class Meeting {
+public class Meeting extends BaseTimeEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -78,14 +78,6 @@ public class Meeting {
 
     @Version
     private Long version;
-
-    @CreationTimestamp
-    @Column(nullable = false, updatable = false)
-    private LocalDateTime createdAt;
-
-    @UpdateTimestamp
-    @Column(nullable = false)
-    private LocalDateTime updatedAt;
 
     @BatchSize(size = 100)
     @OneToMany(mappedBy = "meeting", cascade = CascadeType.ALL, orphanRemoval = true)
@@ -187,11 +179,6 @@ public class Meeting {
 
     void linkMinutes(Long documentId) {
         this.minutesDocumentId = documentId;
-    }
-
-    /** 내용이 그대로여도 버전을 올리고 싶을 때 (예: 한 회차만 바꾼 경우) */
-    void touch() {
-        this.updatedAt = LocalDateTime.now();
     }
 
     // ---- 참석자 ----

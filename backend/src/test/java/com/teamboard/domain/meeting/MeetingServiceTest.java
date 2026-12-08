@@ -3,7 +3,6 @@ package com.teamboard.domain.meeting;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
@@ -13,7 +12,6 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Set;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,6 +20,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import com.teamboard.TestcontainersConfig;
@@ -31,48 +31,69 @@ import com.teamboard.domain.meeting.dto.MeetingOccurrenceResponse;
 import com.teamboard.domain.meeting.dto.MeetingUpdateRequest;
 import com.teamboard.domain.meeting.dto.RecurrenceDto;
 import com.teamboard.domain.meeting.recurrence.RecurrenceRule.Frequency;
-import com.teamboard.domain.meeting.support.MeetingAccess;
-import com.teamboard.domain.meeting.support.MeetingApiException;
 import com.teamboard.domain.meeting.support.MeetingNotifier;
-import com.teamboard.domain.meeting.support.MeetingRole;
+import com.teamboard.domain.project.ProjectRole;
+import com.teamboard.domain.project.permission.ProjectAccess;
+import com.teamboard.global.error.ApiException;
+import com.teamboard.global.error.ErrorCode;
 
 @SpringBootTest
 @Import(TestcontainersConfig.class)
 class MeetingServiceTest {
 
-    static final long PROJECT = 10L;
-    static final long ME = 1L;
-    static final long OTHER = 2L;
+    long PROJECT;
+    long ME;
+    long OTHER;
+    long OUTSIDER;
 
     @Autowired
     MeetingService service;
     @Autowired
     MeetingRepository repository;
 
+    @Autowired
+    JdbcTemplate jdbc;
     @MockitoBean
-    MeetingAccess access;
+    ProjectAccess projectAccess;
     @MockitoBean
     MeetingNotifier notifier;
 
-    long currentUser = ME;
-    MeetingRole currentRole = MeetingRole.EDITOR;
+    ProjectRole currentRole = ProjectRole.EDITOR;
 
     @BeforeEach
     void setUp() {
-        when(access.currentUserId()).thenAnswer(i -> currentUser);
-        when(access.require(anyLong(), any())).thenAnswer(i -> {
-            MeetingRole min = i.getArgument(1);
+        MeetingFixture f = MeetingFixture.create(jdbc);
+        PROJECT = f.projectId();
+        ME = f.me();
+        OTHER = f.other();
+        OUTSIDER = f.outsider();
+        loginAs(ME);
+        when(projectAccess.findRole(anyLong(), anyLong())).thenReturn(java.util.Optional.of(ProjectRole.EDITOR));
+        when(projectAccess.require(anyLong(), anyLong(), any())).thenAnswer(i -> {
+            ProjectRole min = i.getArgument(2);
             if (!currentRole.atLeast(min)) {
-                throw MeetingApiException.forbidden("권한 없음");
+                throw new ApiException(ErrorCode.FORBIDDEN);
             }
             return currentRole;
         });
-        when(access.nonMembers(anyLong(), anyCollection())).thenReturn(Set.of());
+        org.mockito.Mockito.doAnswer(i -> {
+            Long user = i.getArgument(1);
+            Long author = i.getArgument(2);
+            if (currentRole != ProjectRole.MANAGER && !user.equals(author)) {
+                throw new ApiException(ErrorCode.FORBIDDEN);
+            }
+            return null;
+        }).when(projectAccess).requireDelete(anyLong(), anyLong(), anyLong());
     }
 
     @AfterEach
     void tearDown() {
         repository.deleteAll();
+        SecurityContextHolder.clearContext();
+    }
+
+    void loginAs(long userId) {
+        MeetingFixture.loginAs(userId);
     }
 
     static LocalDateTime at(String s) {
@@ -189,34 +210,34 @@ class MeetingServiceTest {
     void validation() {
         MeetingDetailResponse m = createWeekly();
         assertThatThrownBy(() -> service.update(PROJECT, m.id(), EditScope.ALL, null, update(m.version() + 5)))
-                .isInstanceOf(MeetingApiException.class).hasFieldOrPropertyWithValue("code", "MEETING_CONFLICT");
+                .isInstanceOf(ApiException.class).hasFieldOrPropertyWithValue("errorCode", ErrorCode.MEETING_CONFLICT);
         assertThatThrownBy(() -> service.update(PROJECT, m.id(), null, null, update(m.version())))
-                .hasFieldOrPropertyWithValue("code", "MEETING_SCOPE_REQUIRED");
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.MEETING_SCOPE_REQUIRED);
         assertThatThrownBy(() -> service.update(PROJECT, m.id(), EditScope.THIS, at("2026-12-09T10:00"), update(m.version())))
-                .hasFieldOrPropertyWithValue("code", "MEETING_OCCURRENCE_NOT_FOUND");
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.MEETING_OCCURRENCE_NOT_FOUND);
         assertThatThrownBy(() -> service.create(PROJECT, new MeetingCreateRequest("x", null, null, null,
                 at("2026-12-02T10:00"), at("2026-12-02T11:00"),
                 new RecurrenceDto(Frequency.WEEKLY, 1, List.of(DayOfWeek.TUESDAY), LocalDate.parse("2026-12-29"), null),
-                List.of()))).hasFieldOrPropertyWithValue("code", "MEETING_INVALID_RECURRENCE");
+                List.of()))).hasFieldOrPropertyWithValue("errorCode", ErrorCode.MEETING_INVALID_RECURRENCE);
         assertThatThrownBy(() -> service.create(PROJECT, new MeetingCreateRequest("x", null, null, null,
                 at("2026-12-02T10:00"), at("2026-12-02T09:00"), null, List.of())))
-                .hasFieldOrPropertyWithValue("code", "MEETING_INVALID_TIME");
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.MEETING_INVALID_TIME);
     }
 
     @Test
     @DisplayName("참석 응답은 참석자만, 삭제는 편집자 본인 것 또는 관리자만")
     void respondAndDeletePermissions() {
         MeetingDetailResponse m = createWeekly();
-        currentUser = 3L;
+        loginAs(OUTSIDER);
         assertThatThrownBy(() -> service.respond(PROJECT, m.id(), AttendeeResponse.ACCEPTED))
-                .hasFieldOrPropertyWithValue("code", "MEETING_NOT_ATTENDEE");
-        currentUser = OTHER;
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.MEETING_NOT_ATTENDEE);
+        loginAs(OTHER);
         assertThat(service.respond(PROJECT, m.id(), AttendeeResponse.TENTATIVE).attendees())
                 .filteredOn(a -> a.userId() == OTHER)
                 .extracting(MeetingDetailResponse.Attendee::response).containsExactly(AttendeeResponse.TENTATIVE);
         assertThatThrownBy(() -> service.delete(PROJECT, m.id(), EditScope.ALL, null))
-                .hasFieldOrPropertyWithValue("code", "FORBIDDEN");
-        currentRole = MeetingRole.MANAGER;
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.FORBIDDEN);
+        currentRole = ProjectRole.MANAGER;
         service.delete(PROJECT, m.id(), EditScope.FOLLOWING, at("2026-12-15T10:00"));
         assertThat(december()).hasSize(2);
         service.delete(PROJECT, m.id(), EditScope.ALL, null);
@@ -227,9 +248,9 @@ class MeetingServiceTest {
     @DisplayName("회의 시작 알림용 조회: 취소 회차와 불참자는 빠집니다")
     void upcomingForReminders() {
         MeetingDetailResponse m = createWeekly();
-        currentUser = OTHER;
+        loginAs(OTHER);
         service.respond(PROJECT, m.id(), AttendeeResponse.DECLINED);
-        currentUser = ME;
+        loginAs(ME);
         service.delete(PROJECT, m.id(), EditScope.THIS, at("2026-12-15T10:00"));
 
         var upcoming = service.findStartingBetween(at("2026-12-08T09:30"), at("2026-12-08T10:00"));

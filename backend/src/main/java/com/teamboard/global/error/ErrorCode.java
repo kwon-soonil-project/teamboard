@@ -38,7 +38,22 @@ public enum ErrorCode {
     LAST_PROJECT_MANAGER(HttpStatus.CONFLICT, "프로젝트에는 MANAGER가 한 명 이상 있어야 합니다."),
     INVITATION_NOT_FOUND(HttpStatus.NOT_FOUND, "초대를 찾을 수 없습니다."),
     INVITATION_EXPIRED(HttpStatus.GONE, "만료되었거나 더 이상 쓸 수 없는 초대입니다."),
-    INVITATION_EMAIL_MISMATCH(HttpStatus.FORBIDDEN, "초대받은 이메일 계정으로 로그인해야 수락할 수 있습니다.");
+    INVITATION_EMAIL_MISMATCH(HttpStatus.FORBIDDEN, "초대받은 이메일 계정으로 로그인해야 수락할 수 있습니다."),
+
+    // 회의
+    MEETING_NOT_FOUND(HttpStatus.NOT_FOUND, "회의를 찾을 수 없습니다."),
+    MEETING_OCCURRENCE_NOT_FOUND(HttpStatus.NOT_FOUND, "그 시각에 시작하는 회차가 없습니다."),
+    MEETING_CONFLICT(HttpStatus.CONFLICT, "다른 사람이 먼저 회의를 바꿨습니다. 최신 내용을 확인해 주세요."),
+    MEETING_INVALID_TIME(HttpStatus.BAD_REQUEST, "회의 시각이 올바르지 않습니다."),
+    MEETING_INVALID_RECURRENCE(HttpStatus.BAD_REQUEST, "반복 규칙이 올바르지 않습니다."),
+    MEETING_INVALID_RANGE(HttpStatus.BAD_REQUEST, "조회 기간이 올바르지 않습니다."),
+    MEETING_SCOPE_REQUIRED(HttpStatus.BAD_REQUEST, "반복 회의는 범위(scope: THIS, FOLLOWING, ALL)를 정해 주세요."),
+    MEETING_OCCURRENCE_REQUIRED(HttpStatus.BAD_REQUEST, "바꿀 회차(occurrence: 원래 시작 시각)를 알려 주세요."),
+    MEETING_INVALID_SCOPE(HttpStatus.BAD_REQUEST, "반복 규칙과 참석자는 한 회차만 바꿀 수 없습니다."),
+    MEETING_OCCURRENCE_CANCELLED(HttpStatus.BAD_REQUEST, "취소된 회차는 바꿀 수 없습니다."),
+    MEETING_INVALID_RESPONSE(HttpStatus.BAD_REQUEST, "참석, 불참, 미정 중 하나로 답해 주세요."),
+    MEETING_ATTENDEE_NOT_MEMBER(HttpStatus.BAD_REQUEST, "프로젝트 멤버만 참석자로 넣을 수 있습니다."),
+    MEETING_NOT_ATTENDEE(HttpStatus.FORBIDDEN, "이 회의의 참석자가 아닙니다.");
 
     private final HttpStatus status;
     private final String message;

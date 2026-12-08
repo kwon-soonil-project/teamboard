@@ -14,7 +14,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
-import org.springframework.http.HttpStatus;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,10 +24,15 @@ import com.teamboard.domain.meeting.dto.MeetingOccurrenceResponse;
 import com.teamboard.domain.meeting.dto.MeetingUpdateRequest;
 import com.teamboard.domain.meeting.recurrence.InvalidRecurrenceException;
 import com.teamboard.domain.meeting.recurrence.RecurrenceRule;
-import com.teamboard.domain.meeting.support.MeetingAccess;
-import com.teamboard.domain.meeting.support.MeetingApiException;
 import com.teamboard.domain.meeting.support.MeetingNotifier;
-import com.teamboard.domain.meeting.support.MeetingRole;
+import com.teamboard.domain.project.ProjectRole;
+import com.teamboard.domain.project.permission.ProjectAccess;
+import com.teamboard.global.error.ApiException;
+import com.teamboard.global.error.ErrorCode;
+import com.teamboard.global.security.CurrentUser;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 
 import lombok.RequiredArgsConstructor;
 
@@ -44,16 +49,17 @@ public class MeetingService {
     static final int MAX_RANGE_DAYS = 366;
 
     private final MeetingRepository meetingRepository;
-    private final MeetingAccess access;
+    private final ProjectAccess projectAccess;
     private final MeetingNotifier notifier;
+    private final EntityManager entityManager;
 
     // ===================== 조회 =====================
 
     /** [from, to) 와 겹치는 회차 (취소된 회차 제외), 시작 시각 순. */
     @Transactional(readOnly = true)
     public List<MeetingOccurrenceResponse> list(long projectId, LocalDateTime from, LocalDateTime to) {
-        access.require(projectId, MeetingRole.VIEWER);
-        long me = access.currentUserId();
+        long me = CurrentUser.id();
+        projectAccess.require(projectId, me, ProjectRole.VIEWER);
         validateRange(from, to);
         List<Meeting> meetings = new ArrayList<>(meetingRepository.findCandidates(
                 projectId, from, to, from.minus(MAX_DURATION).toLocalDate()));
@@ -66,7 +72,7 @@ public class MeetingService {
 
     @Transactional(readOnly = true)
     public MeetingDetailResponse get(long projectId, long meetingId, LocalDateTime occurrence) {
-        access.require(projectId, MeetingRole.VIEWER);
+        projectAccess.require(projectId, CurrentUser.id(), ProjectRole.VIEWER);
         Meeting meeting = find(projectId, meetingId);
         return MeetingDetailResponse.of(meeting, occurrence == null ? null : occurrenceOf(meeting, occurrence));
     }
@@ -98,8 +104,8 @@ public class MeetingService {
     // ===================== 등록 =====================
 
     public MeetingDetailResponse create(long projectId, MeetingCreateRequest req) {
-        access.require(projectId, MeetingRole.EDITOR);
-        long me = access.currentUserId();
+        long me = CurrentUser.id();
+        projectAccess.require(projectId, me, ProjectRole.EDITOR);
         validateTimes(req.startAt(), req.endAt());
         RecurrenceRule rule = req.recurrence() == null ? null : toRule(req.recurrence()::toRule);
         LocalDate until = req.recurrence() == null ? null : req.recurrence().until();
@@ -110,7 +116,8 @@ public class MeetingService {
         Meeting meeting = new Meeting(projectId, req.title().strip(), req.agenda(), req.location(), req.meetingUrl(),
                 req.startAt(), req.endAt(), rule, until, me);
         meeting.replaceAttendees(attendeeIds, true);
-        meetingRepository.saveAndFlush(meeting);
+        meetingRepository.save(meeting);
+        flush();
         notifier.created(meeting, me);
         return MeetingDetailResponse.of(meeting, null);
     }
@@ -126,8 +133,8 @@ public class MeetingService {
      */
     public MeetingDetailResponse update(long projectId, long meetingId, EditScope scope, LocalDateTime occurrence,
                                         MeetingUpdateRequest req) {
-        access.require(projectId, MeetingRole.EDITOR);
-        long me = access.currentUserId();
+        long me = CurrentUser.id();
+        projectAccess.require(projectId, me, ProjectRole.EDITOR);
         Meeting meeting = find(projectId, meetingId);
         checkVersion(meeting, req.version());
 
@@ -150,12 +157,12 @@ public class MeetingService {
     private MeetingDetailResponse updateOne(Meeting meeting, LocalDateTime occurrence, MeetingUpdateRequest req,
                                             long me) {
         if (req.touchesSeriesOnlyFields()) {
-            throw MeetingApiException.badRequest("MEETING_INVALID_SCOPE",
+            throw new ApiException(ErrorCode.MEETING_INVALID_SCOPE,
                     "반복 규칙과 참석자는 한 회차만 바꿀 수 없어요. 이후 회차 모두 또는 전체로 바꿔 주세요.");
         }
         MeetingOccurrence current = MeetingOccurrence.of(meeting, occurrence);
         if (current.cancelled()) {
-            throw MeetingApiException.badRequest("MEETING_OCCURRENCE_CANCELLED", "취소된 회차는 바꿀 수 없어요.");
+            throw new ApiException(ErrorCode.MEETING_OCCURRENCE_CANCELLED, "취소된 회차는 바꿀 수 없어요.");
         }
         LocalDateTime start = req.startAt() != null ? req.startAt() : current.startAt();
         LocalDateTime end = req.endAt() != null ? req.endAt()
@@ -169,8 +176,8 @@ public class MeetingService {
         MeetingException ex = meeting.exceptionOrCreate(occurrence);
         ex.override(strip(req.title()), req.agenda(), req.location(), req.meetingUrl(),
                 timeChanged ? start : null, timeChanged ? end : null);
-        meeting.touch();
-        meetingRepository.flush();
+        entityManager.lock(meeting, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
+        flush();
         notifier.updated(meeting, occurrence, List.of(), scheduleChanged, me);
         return MeetingDetailResponse.of(meeting, MeetingOccurrence.of(meeting, occurrence));
     }
@@ -215,7 +222,7 @@ public class MeetingService {
             validateAttendees(meeting.getProjectId(), req.attendeeIds());
             invited = meeting.replaceAttendees(req.attendeeIds(), true);
         }
-        meetingRepository.flush();
+        flush();
         notifier.updated(meeting, null, invited, scheduleChanged, me);
         return MeetingDetailResponse.of(meeting, null);
     }
@@ -262,7 +269,7 @@ public class MeetingService {
         List<Long> invited = attendeeIds.stream().distinct().filter(id -> !before.contains(id)).toList();
 
         meetingRepository.save(next);
-        meetingRepository.flush();
+        flush();
         notifier.split(meeting, next, invited, scheduleChanged, me);
         return MeetingDetailResponse.of(next, null);
     }
@@ -270,12 +277,10 @@ public class MeetingService {
     // ===================== 삭제 =====================
 
     public void delete(long projectId, long meetingId, EditScope scope, LocalDateTime occurrence) {
-        MeetingRole role = access.require(projectId, MeetingRole.EDITOR);
-        long me = access.currentUserId();
+        long me = CurrentUser.id();
+        projectAccess.require(projectId, me, ProjectRole.EDITOR);
         Meeting meeting = find(projectId, meetingId);
-        if (role != MeetingRole.MANAGER && !meeting.getCreatedBy().equals(me)) {
-            throw MeetingApiException.forbidden("편집자는 본인이 만든 회의만 지울 수 있어요.");
-        }
+        projectAccess.requireDelete(projectId, me, meeting.getCreatedBy());
         List<Long> attendeeIds = meeting.attendeeIds();
         EditScope effective = meeting.isRecurring() ? requireScope(scope) : EditScope.ALL;
         if (effective != EditScope.ALL) {
@@ -287,19 +292,19 @@ public class MeetingService {
         switch (effective) {
             case ALL -> {
                 meetingRepository.delete(meeting);
-                meetingRepository.flush();
-                notifier.cancelled(meeting, null, attendeeIds, true, me);
+                flush();
+                notifier.cancelled(meeting, null, false, attendeeIds, true, me);
             }
             case THIS -> {
                 meeting.exceptionOrCreate(occurrence).cancel();
-                meeting.touch();
-                meetingRepository.flush();
-                notifier.cancelled(meeting, occurrence, attendeeIds, false, me);
+                entityManager.lock(meeting, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
+                flush();
+                notifier.cancelled(meeting, occurrence, false, attendeeIds, false, me);
             }
             case FOLLOWING -> {
                 meeting.truncateBefore(occurrence);
-                meetingRepository.flush();
-                notifier.cancelled(meeting, occurrence, attendeeIds, false, me);
+                flush();
+                notifier.cancelled(meeting, occurrence, true, attendeeIds, false, me);
             }
         }
     }
@@ -307,16 +312,15 @@ public class MeetingService {
     // ===================== 참석 응답·회의록 =====================
 
     public MeetingDetailResponse respond(long projectId, long meetingId, AttendeeResponse response) {
-        access.require(projectId, MeetingRole.VIEWER);
-        long me = access.currentUserId();
+        long me = CurrentUser.id();
+        projectAccess.require(projectId, me, ProjectRole.VIEWER);
         if (response == AttendeeResponse.PENDING) {
-            throw MeetingApiException.badRequest("MEETING_INVALID_RESPONSE", "참석, 불참, 미정 중 하나로 답해 주세요.");
+            throw new ApiException(ErrorCode.MEETING_INVALID_RESPONSE, "참석, 불참, 미정 중 하나로 답해 주세요.");
         }
         Meeting meeting = find(projectId, meetingId);
-        MeetingAttendee attendee = meeting.attendee(me).orElseThrow(() -> new MeetingApiException(
-                HttpStatus.FORBIDDEN, "MEETING_NOT_ATTENDEE", "이 회의의 참석자가 아니에요."));
+        MeetingAttendee attendee = meeting.attendee(me).orElseThrow(() -> new ApiException(ErrorCode.MEETING_NOT_ATTENDEE, "이 회의의 참석자가 아니에요."));
         attendee.respond(response);
-        meetingRepository.flush();
+        flush();
         notifier.responded(meeting, me, me);
         return MeetingDetailResponse.of(meeting, null);
     }
@@ -326,11 +330,11 @@ public class MeetingService {
      * "회의록 만들기"(MEETING 카테고리 문서 생성 후 연결)를 추가합니다.
      */
     public MeetingDetailResponse linkMinutes(long projectId, long meetingId, Long documentId) {
-        access.require(projectId, MeetingRole.EDITOR);
-        long me = access.currentUserId();
+        long me = CurrentUser.id();
+        projectAccess.require(projectId, me, ProjectRole.EDITOR);
         Meeting meeting = find(projectId, meetingId);
         meeting.linkMinutes(documentId);
-        meetingRepository.flush();
+        flush();
         notifier.updated(meeting, null, List.of(), false, me);
         return MeetingDetailResponse.of(meeting, null);
     }
@@ -338,7 +342,7 @@ public class MeetingService {
     // ===================== 내부 =====================
 
     private Meeting find(long projectId, long meetingId) {
-        return meetingRepository.findByIdAndProjectId(meetingId, projectId).orElseThrow(MeetingApiException::notFound);
+        return meetingRepository.findByIdAndProjectId(meetingId, projectId).orElseThrow(() -> new ApiException(ErrorCode.MEETING_NOT_FOUND));
     }
 
     private void addMovedMeetings(List<Meeting> meetings, List<Long> movedIds) {
@@ -379,44 +383,58 @@ public class MeetingService {
 
     private void requireOccurrence(Meeting meeting, LocalDateTime occurrence) {
         if (occurrence == null) {
-            throw MeetingApiException.badRequest("MEETING_OCCURRENCE_REQUIRED",
+            throw new ApiException(ErrorCode.MEETING_OCCURRENCE_REQUIRED,
                     "바꿀 회차(occurrence: 원래 시작 시각)를 알려 주세요.");
         }
         if (!meeting.hasOccurrence(occurrence)) {
-            throw new MeetingApiException(HttpStatus.NOT_FOUND, "MEETING_OCCURRENCE_NOT_FOUND",
+            throw new ApiException(ErrorCode.MEETING_OCCURRENCE_NOT_FOUND,
                     "그 시각에 시작하는 회차가 없어요.");
         }
     }
 
     private static EditScope requireScope(EditScope scope) {
         if (scope == null) {
-            throw MeetingApiException.badRequest("MEETING_SCOPE_REQUIRED",
+            throw new ApiException(ErrorCode.MEETING_SCOPE_REQUIRED,
                     "반복 회의는 범위(scope: THIS, FOLLOWING, ALL)를 정해 주세요.");
         }
         return scope;
     }
 
+    /** 저장 시 낙관적 락이 어긋나면 409. */
+    private void flush() {
+        try {
+            meetingRepository.flush();
+        } catch (ObjectOptimisticLockingFailureException e) {
+            throw new ApiException(ErrorCode.MEETING_CONFLICT);
+        }
+    }
+
+    private static ApiException conflict(long currentVersion) {
+        return new ApiException(ErrorCode.MEETING_CONFLICT, ErrorCode.MEETING_CONFLICT.getMessage(),
+                Map.of("currentVersion", currentVersion));
+    }
+
     private static void checkVersion(Meeting meeting, Long version) {
         if (!meeting.getVersion().equals(version)) {
-            throw MeetingApiException.conflict(meeting.getVersion());
+            throw conflict(meeting.getVersion());
         }
     }
 
     private static void validateRange(LocalDateTime from, LocalDateTime to) {
         if (from == null || to == null || !to.isAfter(from)) {
-            throw MeetingApiException.badRequest("MEETING_INVALID_RANGE", "조회 기간(from < to)을 확인해 주세요.");
+            throw new ApiException(ErrorCode.MEETING_INVALID_RANGE, "조회 기간(from < to)을 확인해 주세요.");
         }
         if (Duration.between(from, to).toDays() > MAX_RANGE_DAYS) {
-            throw MeetingApiException.badRequest("MEETING_INVALID_RANGE", "한 번에 1년까지만 조회할 수 있어요.");
+            throw new ApiException(ErrorCode.MEETING_INVALID_RANGE, "한 번에 1년까지만 조회할 수 있어요.");
         }
     }
 
     private static void validateTimes(LocalDateTime start, LocalDateTime end) {
         if (!end.isAfter(start)) {
-            throw MeetingApiException.badRequest("MEETING_INVALID_TIME", "끝나는 시각이 시작 시각보다 뒤여야 해요.");
+            throw new ApiException(ErrorCode.MEETING_INVALID_TIME, "끝나는 시각이 시작 시각보다 뒤여야 해요.");
         }
         if (Duration.between(start, end).compareTo(MAX_DURATION) > 0) {
-            throw MeetingApiException.badRequest("MEETING_INVALID_TIME", "회의는 24시간을 넘을 수 없어요.");
+            throw new ApiException(ErrorCode.MEETING_INVALID_TIME, "회의는 24시간을 넘을 수 없어요.");
         }
     }
 
@@ -442,9 +460,11 @@ public class MeetingService {
         if (attendeeIds.isEmpty()) {
             return;
         }
-        Set<Long> nonMembers = access.nonMembers(projectId, new LinkedHashSet<>(attendeeIds));
+        List<Long> nonMembers = new LinkedHashSet<>(attendeeIds).stream()
+                .filter(id -> projectAccess.findRole(projectId, id).isEmpty())
+                .toList();
         if (!nonMembers.isEmpty()) {
-            throw new MeetingApiException(HttpStatus.BAD_REQUEST, "MEETING_ATTENDEE_NOT_MEMBER",
+            throw new ApiException(ErrorCode.MEETING_ATTENDEE_NOT_MEMBER,
                     "프로젝트 멤버만 참석자로 넣을 수 있어요.", Map.of("userIds", List.copyOf(nonMembers)));
         }
     }
@@ -457,8 +477,8 @@ public class MeetingService {
         }
     }
 
-    private static MeetingApiException invalidRecurrence(String message) {
-        return MeetingApiException.badRequest("MEETING_INVALID_RECURRENCE", message);
+    private static ApiException invalidRecurrence(String message) {
+        return new ApiException(ErrorCode.MEETING_INVALID_RECURRENCE, message);
     }
 
     private static String strip(String s) {

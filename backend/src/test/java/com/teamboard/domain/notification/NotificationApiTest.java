@@ -22,6 +22,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
@@ -49,7 +50,9 @@ class NotificationApiTest {
             return Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL);
         }
 
+        /** 실제 회의 기능의 MeetingReminders 대신 이 빈을 씁니다. */
         @Bean
+        @Primary
         MeetingReminderSource meetingReminderSource() {
             return (from, to) -> MEETINGS.stream()
                     .filter(m -> m.startAt().isAfter(from) && !m.startAt().isAfter(to))

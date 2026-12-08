@@ -1,6 +1,6 @@
 -- 회의 일정 (작업과 별도 관리)
--- project_id, created_by, user_id, minutes_document_id 는 다른 기능의 테이블(projects, users, documents)을 가리킵니다.
--- 그 테이블이 main 에 들어온 뒤 별도 마이그레이션으로 FK 를 추가합니다.
+-- 프로젝트를 지우면 회의도 함께 지워집니다 (ON DELETE CASCADE).
+-- minutes_document_id 의 documents FK 는 문서 기능이 main 에 들어온 뒤 별도 마이그레이션으로 추가합니다.
 
 CREATE TABLE meetings (
     id                  BIGINT       NOT NULL AUTO_INCREMENT,
@@ -20,8 +20,10 @@ CREATE TABLE meetings (
     updated_at          DATETIME(6)  NOT NULL,
     PRIMARY KEY (id),
     INDEX idx_meetings_project_start (project_id, start_at),
-    INDEX idx_meetings_project_until (project_id, recurrence_until)
-) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+    INDEX idx_meetings_project_until (project_id, recurrence_until),
+    CONSTRAINT fk_meetings_project FOREIGN KEY (project_id) REFERENCES projects (id) ON DELETE CASCADE,
+    CONSTRAINT fk_meetings_creator FOREIGN KEY (created_by) REFERENCES users (id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci;
 
 CREATE TABLE meeting_attendees (
     id           BIGINT      NOT NULL AUTO_INCREMENT,
@@ -34,8 +36,9 @@ CREATE TABLE meeting_attendees (
     PRIMARY KEY (id),
     UNIQUE KEY uk_meeting_attendees (meeting_id, user_id),
     INDEX idx_meeting_attendees_user (user_id),
-    CONSTRAINT fk_meeting_attendees_meeting FOREIGN KEY (meeting_id) REFERENCES meetings (id) ON DELETE CASCADE
-) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+    CONSTRAINT fk_meeting_attendees_meeting FOREIGN KEY (meeting_id) REFERENCES meetings (id) ON DELETE CASCADE,
+    CONSTRAINT fk_meeting_attendees_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci;
 
 -- 반복 회의 중 한 회차만 바꾸거나 취소한 기록. original_start_at 으로 어느 회차인지 찾습니다.
 -- 바꾼 값만 채우고, NULL 이면 반복 회의(meetings)의 값을 그대로 씁니다.
@@ -56,4 +59,4 @@ CREATE TABLE meeting_exceptions (
     UNIQUE KEY uk_meeting_exceptions (meeting_id, original_start_at),
     INDEX idx_meeting_exceptions_start (start_at),
     CONSTRAINT fk_meeting_exceptions_meeting FOREIGN KEY (meeting_id) REFERENCES meetings (id) ON DELETE CASCADE
-) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci;

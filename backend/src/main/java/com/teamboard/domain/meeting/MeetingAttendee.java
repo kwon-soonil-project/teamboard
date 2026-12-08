@@ -2,8 +2,8 @@ package com.teamboard.domain.meeting;
 
 import java.time.LocalDateTime;
 
-import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.UpdateTimestamp;
+
+import com.teamboard.global.entity.BaseTimeEntity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -25,7 +25,7 @@ import lombok.NoArgsConstructor;
 @Table(name = "meeting_attendees")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class MeetingAttendee {
+public class MeetingAttendee extends BaseTimeEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -43,14 +43,6 @@ public class MeetingAttendee {
     private AttendeeResponse response = AttendeeResponse.PENDING;
 
     private LocalDateTime respondedAt;
-
-    @CreationTimestamp
-    @Column(nullable = false, updatable = false)
-    private LocalDateTime createdAt;
-
-    @UpdateTimestamp
-    @Column(nullable = false)
-    private LocalDateTime updatedAt;
 
     MeetingAttendee(Meeting meeting, Long userId) {
         this.meeting = meeting;

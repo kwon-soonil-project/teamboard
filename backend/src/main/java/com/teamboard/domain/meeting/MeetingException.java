@@ -2,8 +2,8 @@ package com.teamboard.domain.meeting;
 
 import java.time.LocalDateTime;
 
-import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.UpdateTimestamp;
+
+import com.teamboard.global.entity.BaseTimeEntity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -26,7 +26,7 @@ import lombok.NoArgsConstructor;
 @Table(name = "meeting_exceptions")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class MeetingException {
+public class MeetingException extends BaseTimeEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -57,14 +57,6 @@ public class MeetingException {
 
     @Column(length = 500)
     private String meetingUrl;
-
-    @CreationTimestamp
-    @Column(nullable = false, updatable = false)
-    private LocalDateTime createdAt;
-
-    @UpdateTimestamp
-    @Column(nullable = false)
-    private LocalDateTime updatedAt;
 
     MeetingException(Meeting meeting, LocalDateTime originalStartAt) {
         this.meeting = meeting;
