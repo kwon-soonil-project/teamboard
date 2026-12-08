@@ -24,6 +24,7 @@ declare module 'vue' {
     ElCard: typeof import('element-plus/es')['ElCard']
     ElCheckbox: typeof import('element-plus/es')['ElCheckbox']
     ElCheckboxGroup: typeof import('element-plus/es')['ElCheckboxGroup']
+    ElColorPicker: typeof import('element-plus/es')['ElColorPicker']
     ElConfigProvider: typeof import('element-plus/es')['ElConfigProvider']
     ElDatePicker: typeof import('element-plus/es')['ElDatePicker']
     ElDescriptions: typeof import('element-plus/es')['ElDescriptions']
@@ -55,12 +56,15 @@ declare module 'vue' {
     ElTableColumn: typeof import('element-plus/es')['ElTableColumn']
     ElTag: typeof import('element-plus/es')['ElTag']
     ElTooltip: typeof import('element-plus/es')['ElTooltip']
+    LabelManager: typeof import('./components/tasks/LabelManager.vue')['default']
+    LinkedTasks: typeof import('./components/tasks/LinkedTasks.vue')['default']
     PageHeader: typeof import('./components/common/PageHeader.vue')['default']
     PagePlaceholder: typeof import('./components/common/PagePlaceholder.vue')['default']
     ProjectPresence: typeof import('./components/realtime/ProjectPresence.vue')['default']
     ProjectSidebar: typeof import('./components/layout/ProjectSidebar.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
+    TaskDetailDrawer: typeof import('./components/tasks/TaskDetailDrawer.vue')['default']
     TeamAgentsCard: typeof import('./components/team/TeamAgentsCard.vue')['default']
   }
   export interface GlobalDirectives {

@@ -162,8 +162,7 @@ export const milestoneApi = {
 }
 
 export const labelApi = {
-  list: (projectId: number) =>
-    http.get<Label[]>(`${base(projectId)}/labels`).then((r) => r.data),
+  list: (projectId: number) => http.get<Label[]>(`${base(projectId)}/labels`).then((r) => r.data),
   create: (projectId: number, input: { name: string; color: string }) =>
     http.post<Label>(`${base(projectId)}/labels`, input).then((r) => r.data),
   update: (projectId: number, labelId: number, input: { name?: string; color?: string }) =>
@@ -173,7 +172,16 @@ export const labelApi = {
 }
 
 /** 새 라벨에 차례로 돌려 쓰는 색 */
-export const LABEL_COLORS = ['#e5484d', '#f76b15', '#ffc53d', '#46a758', '#12a594', '#3e63dd', '#8e4ec6', '#d6409f']
+export const LABEL_COLORS = [
+  '#e5484d',
+  '#f76b15',
+  '#ffc53d',
+  '#46a758',
+  '#12a594',
+  '#3e63dd',
+  '#8e4ec6',
+  '#d6409f',
+]
 
 export const calendarApi = {
   get: (projectId: number, from: string, to: string) =>

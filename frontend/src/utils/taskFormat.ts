@@ -40,3 +40,37 @@ export function sortOrderBetween(above?: { sortOrder: number }, below?: { sortOr
   if (above) return above.sortOrder + 1
   return 1
 }
+
+/** 'YYYY-MM-DD' 에 n일을 더합니다. (현지 날짜 기준) */
+export function addDays(iso: string, n: number): string {
+  const [y, m, d] = iso.split('-').map(Number)
+  return todayIso(new Date(y!, m! - 1, d! + n))
+}
+
+export type DragMode = 'move' | 'start' | 'end'
+
+/**
+ * 간트 막대를 끈 결과. move 는 있는 날짜를 함께 옮기고, start/end 는 한쪽 끝만 늘이거나 줄입니다.
+ * 시작이 마감을 넘지 않도록 막습니다. 날짜가 하나뿐인 작업을 늘이면 두 날짜가 모두 생깁니다.
+ */
+export function dragDates(
+  task: { startDate: string | null; dueDate: string | null },
+  mode: DragMode,
+  delta: number,
+): { startDate: string | null; dueDate: string | null } {
+  const start = task.startDate ?? task.dueDate
+  const end = task.dueDate ?? task.startDate
+  if (!start || !end || delta === 0) return { startDate: task.startDate, dueDate: task.dueDate }
+  if (mode === 'move') {
+    return {
+      startDate: task.startDate && addDays(task.startDate, delta),
+      dueDate: task.dueDate && addDays(task.dueDate, delta),
+    }
+  }
+  if (mode === 'start') {
+    const next = addDays(start, delta)
+    return { startDate: next > end ? end : next, dueDate: end }
+  }
+  const next = addDays(end, delta)
+  return { startDate: start, dueDate: next < start ? start : next }
+}

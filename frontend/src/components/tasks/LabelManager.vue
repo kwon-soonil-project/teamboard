@@ -37,9 +37,13 @@ async function update(label: Label, input: { name?: string; color?: string }) {
 
 async function remove(label: Label) {
   try {
-    await ElMessageBox.confirm(`'${label.name}' 라벨을 지울까요? 작업에서도 떨어집니다.`, '라벨 삭제', {
-      type: 'warning',
-    })
+    await ElMessageBox.confirm(
+      `'${label.name}' 라벨을 지울까요? 작업에서도 떨어집니다.`,
+      '라벨 삭제',
+      {
+        type: 'warning',
+      },
+    )
   } catch {
     return
   }
@@ -69,7 +73,9 @@ async function remove(label: Label) {
           :disabled="!canEdit"
           @change="(v: string) => update(l, { name: v })"
         />
-        <el-button v-if="canEdit" link type="danger" size="small" @click="remove(l)">삭제</el-button>
+        <el-button v-if="canEdit" link type="danger" size="small" @click="remove(l)"
+          >삭제</el-button
+        >
       </li>
       <li v-if="!labels.length" class="labels__empty">아직 라벨이 없습니다.</li>
     </ul>

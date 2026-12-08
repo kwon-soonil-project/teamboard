@@ -3,12 +3,21 @@ import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import PageHeader from '@/components/common/PageHeader.vue'
-import { calendarApi, STATUS_LABEL, type Milestone, type Task } from '@/api/tasks'
+import {
+  calendarApi,
+  isConflict,
+  milestoneApi,
+  STATUS_LABEL,
+  taskApi,
+  type Milestone,
+  type Task,
+} from '@/api/tasks'
+import { useWorkspaceStore } from '@/stores/workspace'
 import { listMeetings } from '@/api/meetings'
 import { demoTaskData } from '@/mocks/taskDemo'
 import { meetings as demoMeetings } from '@/mocks/projectData'
 import { useProjectSocket } from '@/realtime/useProjectSocket'
-import { assigneeShort, todayIso } from '@/utils/taskFormat'
+import { addDays, assigneeShort, dragDates, todayIso, type DragMode } from '@/utils/taskFormat'
 
 const route = useRoute()
 const projectId = computed(() => Number(route.params.projectId))
@@ -49,6 +58,7 @@ async function load() {
       calendarApi.get(projectId.value, from, to),
       listMeetings(projectId.value, `${from}T00:00:00`, `${to}T23:59:59`),
     ])
+    demo.value = false
     tasks.value = cal.tasks
     projectMilestones.value = cal.milestones
     projectMeetings.value = meetings
@@ -62,6 +72,7 @@ async function load() {
       }))
   } catch {
     if (devDemo) {
+      demo.value = true
       const d = demoTaskData(projectId.value)
       tasks.value = d.tasks
       projectMilestones.value = d.milestones
@@ -89,27 +100,108 @@ socket.on('*', (e) => {
 })
 socket.onReconnect(load)
 
-/** 간트에 그릴 작업: 날짜가 하나도 없으면 빼고, 한쪽만 있으면 하루짜리로 그립니다. */
+// ── 간트 막대 끌기: 가운데를 끌면 옮기고, 양 끝을 끌면 시작일·마감일을 바꿉니다. (EDITOR 이상)
+const workspace = useWorkspaceStore()
+const demo = ref(false)
+const canEdit = computed(() => demo.value || workspace.can('EDITOR'))
+interface Drag {
+  kind: 'task' | 'milestone'
+  id: number
+  mode: DragMode
+  startX: number
+  dayWidth: number
+  delta: number
+}
+const drag = ref<Drag | null>(null)
+
+function startDrag(e: PointerEvent, kind: Drag['kind'], id: number, mode: DragMode) {
+  if (!canEdit.value || e.button !== 0) return
+  const track = (e.currentTarget as HTMLElement).closest('.gantt__track') as HTMLElement | null
+  if (!track) return
+  e.preventDefault()
+  drag.value = {
+    kind,
+    id,
+    mode,
+    startX: e.clientX,
+    dayWidth: track.clientWidth / days.value.length,
+    delta: 0,
+  }
+  window.addEventListener('pointermove', onDragMove)
+  window.addEventListener('pointerup', endDrag, { once: true })
+}
+function onDragMove(e: PointerEvent) {
+  if (drag.value)
+    drag.value.delta = Math.round((e.clientX - drag.value.startX) / drag.value.dayWidth)
+}
+async function endDrag() {
+  window.removeEventListener('pointermove', onDragMove)
+  const d = drag.value
+  drag.value = null
+  if (!d || d.delta === 0) return
+  try {
+    if (d.kind === 'task') {
+      const t = tasks.value.find((x) => x.id === d.id)
+      if (!t) return
+      const dates = dragDates(t, d.mode, d.delta)
+      if (demo.value) return void Object.assign(t, dates)
+      Object.assign(
+        t,
+        await taskApi.update(projectId.value, t.id, { version: t.version, ...dates }),
+      )
+    } else {
+      const m = projectMilestones.value.find((x) => x.id === d.id)
+      if (!m?.dueDate) return
+      const dueDate = addDays(m.dueDate, d.delta)
+      if (demo.value) return void (m.dueDate = dueDate)
+      Object.assign(
+        m,
+        await milestoneApi.update(projectId.value, m.id, { version: m.version, dueDate }),
+      )
+    }
+  } catch (e) {
+    ElMessage.error(
+      isConflict(e)
+        ? '다른 사람이 먼저 수정했습니다. 최신 일정으로 다시 그립니다.'
+        : '날짜를 바꾸지 못했습니다.',
+    )
+    await load()
+  }
+}
+
+/** 간트에 그릴 작업: 날짜가 하나도 없으면 빼고, 한쪽만 있으면 하루짜리로 그립니다. 끄는 중이면 미리 보기 날짜로. */
 const projectTasks = computed(() =>
   tasks.value.flatMap((t) => {
-    const start = t.startDate ?? t.dueDate
-    const end = t.dueDate ?? t.startDate
+    const d = drag.value
+    const dates = d?.kind === 'task' && d.id === t.id ? dragDates(t, d.mode, d.delta) : t
+    const start = dates.startDate ?? dates.dueDate
+    const end = dates.dueDate ?? dates.startDate
     return start && end ? [{ ...t, start, end }] : []
   }),
 )
 const datedMilestones = computed(() =>
-  projectMilestones.value.flatMap((m) => (m.dueDate ? [{ ...m, dueDate: m.dueDate }] : [])),
+  projectMilestones.value.flatMap((m) => {
+    if (!m.dueDate) return []
+    const d = drag.value
+    const dueDate =
+      d?.kind === 'milestone' && d.id === m.id ? addDays(m.dueDate, d.delta) : m.dueDate
+    return [{ ...m, dueDate }]
+  }),
 )
 
 // ── 간트: 가장 이른 시작일 ~ 가장 늦은 마감일을 하루 단위로 나눕니다.
 const DAY = 86_400_000
 const toTime = (d: string) => new Date(`${d}T00:00:00`).getTime()
+let frozenRange: { start: string; end: string } | null = null
 const range = computed(() => {
+  // 끄는 동안에는 눈금이 흔들리지 않게 범위를 고정합니다.
+  if (drag.value && frozenRange) return frozenRange
   const dates = [
     ...projectTasks.value.flatMap((t) => [t.start, t.end]),
     ...datedMilestones.value.map((m) => m.dueDate),
   ].sort()
-  return { start: dates[0] ?? TODAY, end: dates[dates.length - 1] ?? TODAY }
+  frozenRange = { start: dates[0] ?? TODAY, end: dates[dates.length - 1] ?? TODAY }
+  return frozenRange
 })
 const days = computed(() => {
   const n = (toTime(range.value.end) - toTime(range.value.start)) / DAY + 1
@@ -143,7 +235,10 @@ function eventsOn(date: string) {
 
 <template>
   <div>
-    <PageHeader title="일정" description="간트 / 캘린더, 마일스톤·회의">
+    <PageHeader
+      title="일정"
+      description="간트 / 캘린더, 마일스톤·회의. 간트 막대를 끌면 날짜가 바뀝니다"
+    >
       <template #actions>
         <el-radio-group v-model="view">
           <el-radio-button value="gantt">간트</el-radio-button>
@@ -181,7 +276,12 @@ function eventsOn(date: string) {
               :key="m.id"
               :content="`${m.name} (${m.dueDate})`"
             >
-              <span class="gantt__diamond" :style="{ left: `${pct(m.dueDate, 0.5)}%` }">◆</span>
+              <span
+                :class="['gantt__diamond', { 'gantt__diamond--editable': canEdit }]"
+                :style="{ left: `${pct(m.dueDate, 0.5)}%` }"
+                @pointerdown="startDrag($event, 'milestone', m.id, 'move')"
+                >◆</span
+              >
             </el-tooltip>
           </div>
         </div>
@@ -192,11 +292,34 @@ function eventsOn(date: string) {
             <span class="gantt__who">{{ assigneeShort(t.assignees) }}</span>
           </div>
           <div class="gantt__track">
-            <el-tooltip :content="`${STATUS_LABEL[t.status]} · ${t.start} ~ ${t.end}`">
+            <el-tooltip
+              :content="`${STATUS_LABEL[t.status]} · ${t.start} ~ ${t.end}`"
+              :disabled="drag != null"
+            >
               <div
-                :class="['gantt__bar', `gantt__bar--${t.status}`]"
+                :class="[
+                  'gantt__bar',
+                  `gantt__bar--${t.status}`,
+                  {
+                    'gantt__bar--editable': canEdit,
+                    'gantt__bar--dragging': drag?.kind === 'task' && drag.id === t.id,
+                  },
+                ]"
                 :style="barStyle(t.start, t.end)"
-              />
+                data-test="gantt-bar"
+                @pointerdown="startDrag($event, 'task', t.id, 'move')"
+              >
+                <template v-if="canEdit">
+                  <span
+                    class="gantt__handle gantt__handle--start"
+                    @pointerdown.stop="startDrag($event, 'task', t.id, 'start')"
+                  />
+                  <span
+                    class="gantt__handle gantt__handle--end"
+                    @pointerdown.stop="startDrag($event, 'task', t.id, 'end')"
+                  />
+                </template>
+              </div>
             </el-tooltip>
           </div>
         </div>
@@ -286,6 +409,32 @@ function eventsOn(date: string) {
   top: 8px;
   height: 16px;
   border-radius: 4px;
+}
+.gantt__bar--editable {
+  cursor: grab;
+  touch-action: none;
+}
+.gantt__bar--dragging {
+  cursor: grabbing;
+  opacity: 0.8;
+  outline: 2px solid var(--el-color-primary-light-5);
+}
+.gantt__handle {
+  position: absolute;
+  top: 0;
+  width: 8px;
+  height: 100%;
+  cursor: ew-resize;
+}
+.gantt__handle--start {
+  left: 0;
+}
+.gantt__handle--end {
+  right: 0;
+}
+.gantt__diamond--editable {
+  cursor: grab;
+  touch-action: none;
 }
 .gantt__bar--DONE {
   background: var(--el-color-success-light-3);

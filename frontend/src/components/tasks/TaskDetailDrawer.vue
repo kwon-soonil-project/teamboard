@@ -37,8 +37,7 @@ const emit = defineEmits<{
   labelCreated: [label: Label]
 }>()
 
-const milestoneName = (id: number | null) =>
-  props.milestones.find((m) => m.id === id)?.name ?? ''
+const milestoneName = (id: number | null) => props.milestones.find((m) => m.id === id)?.name ?? ''
 const editable = computed(() => props.canEdit && !props.demo)
 
 async function save(input: Omit<TaskUpdateInput, 'version'>) {
@@ -48,7 +47,9 @@ async function save(input: Omit<TaskUpdateInput, 'version'>) {
     emit('changed', await taskApi.update(props.projectId, t.id, { version: t.version, ...input }))
   } catch (e) {
     ElMessage.error(
-      isConflict(e) ? '다른 사람이 먼저 수정했습니다. 최신 내용으로 다시 불러옵니다.' : '저장하지 못했습니다.',
+      isConflict(e)
+        ? '다른 사람이 먼저 수정했습니다. 최신 내용으로 다시 불러옵니다.'
+        : '저장하지 못했습니다.',
     )
     emit('reload')
   }
@@ -148,7 +149,9 @@ async function addSubtask() {
         <el-descriptions-item label="우선순위">{{
           PRIORITY_LABEL[task.priority]
         }}</el-descriptions-item>
-        <el-descriptions-item label="담당자">{{ assigneeFull(task.assignees) }}</el-descriptions-item>
+        <el-descriptions-item label="담당자">{{
+          assigneeFull(task.assignees)
+        }}</el-descriptions-item>
         <el-descriptions-item label="기간">
           <template v-if="task.startDate || task.dueDate">
             {{ task.startDate ?? '' }} ~ {{ task.dueDate ?? '' }}
@@ -218,7 +221,9 @@ async function addSubtask() {
       <section v-if="task.parentId == null" class="detail__section">
         <h4>
           하위 작업
-          <span v-if="subtasks.length" class="detail__muted">{{ doneCount }}/{{ subtasks.length }}</span>
+          <span v-if="subtasks.length" class="detail__muted"
+            >{{ doneCount }}/{{ subtasks.length }}</span
+          >
         </h4>
         <el-progress
           v-if="subtasks.length"

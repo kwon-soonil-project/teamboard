@@ -18,6 +18,7 @@ import {
 } from '@/api/documents'
 import CollabEditor, { type CollabUser } from '@/components/docs/CollabEditor.vue'
 import CommentThread from '@/components/comments/CommentThread.vue'
+import LinkedTasks from '@/components/tasks/LinkedTasks.vue'
 import { apiCode, apiMessage } from './docErrors'
 
 const route = useRoute()
@@ -238,6 +239,8 @@ function formatSize(bytes: number) {
         <el-button size="small" :loading="uploading" @click="fileInput?.click()">파일 올리기 (20MB까지)</el-button>
       </template>
     </section>
+
+    <LinkedTasks :project-id="projectId" :document-id="docId" />
 
     <CommentThread class="doc-edit__comments" :project-id="projectId" target-type="DOCUMENT" :target-id="docId" />
   </div>
