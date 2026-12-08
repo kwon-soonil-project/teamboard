@@ -74,7 +74,7 @@ cd collab && npm test
 | 앱 | 환경변수 |
 | --- | --- |
 | docker-compose | `.env.example` 참고 (`.env`로 복사해 수정) |
-| backend | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD`, `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET`, `CORS_ALLOWED_ORIGINS` |
+| backend | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD`, `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET`, `CORS_ALLOWED_ORIGINS`, `COLLAB_URL`, `COLLAB_INTERNAL_SECRET`(collab 과 같은 값) |
 | collab | `collab/.env.example` 참고 |
 | frontend | `VITE_API_BASE_URL`, `VITE_COLLAB_HTTP_URL` (개발 중에는 비워 두면 Vite 프록시 사용) |
 
