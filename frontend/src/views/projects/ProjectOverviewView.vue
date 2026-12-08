@@ -9,21 +9,29 @@ import { CATEGORY_LABELS } from '@/api/documents'
 import { formatMeetingTime } from '@/api/meetings'
 import { dashboardApi, type Dashboard, type DashboardTask } from '@/api/dashboard'
 import { useProjectSocket } from '@/realtime/useProjectSocket'
+import { fetchProjectActivities, type Activity } from '@/api/activities'
+import ActivityList from '@/components/activity/ActivityList.vue'
 
-// 개요 화면은 대시보드 API 한 번으로 채웁니다. 최근 활동 칸은 활동 기록 API가 생기면 붙입니다.
+// 개요 화면은 대시보드 API와 최근 활동 API로 채웁니다.
 const route = useRoute()
 const projectId = computed(() => Number(route.params.projectId))
 const workspace = useWorkspaceStore()
 const project = computed(() => workspace.currentProject!)
 const dashboard = ref<Dashboard | null>(null)
 const loadError = ref(false)
+const activities = ref<Activity[]>([])
+const RECENT_ACTIVITY_SIZE = 8
 
 async function load() {
   const id = projectId.value
   try {
-    const data = await dashboardApi.get(id)
+    const [data, page] = await Promise.all([
+      dashboardApi.get(id),
+      fetchProjectActivities(id, { size: RECENT_ACTIVITY_SIZE }).catch(() => null),
+    ])
     if (id === projectId.value) {
       dashboard.value = data
+      if (page) activities.value = page.items
       loadError.value = false
     }
   } catch {
@@ -35,6 +43,7 @@ watch(
   projectId,
   () => {
     dashboard.value = null
+    activities.value = []
     load()
   },
   { immediate: true },
@@ -299,8 +308,16 @@ const maxOpen = computed(() => Math.max(1, ...(dashboard.value?.members ?? []).m
           </el-card>
 
           <el-card shadow="never">
-            <template #header>최근 활동</template>
-            <el-empty description="활동 기록은 아직 준비 중이에요" :image-size="48" />
+            <template #header>
+              <div class="overview__head">
+                <span>최근 활동</span>
+                <RouterLink :to="{ name: 'project-activity' }" class="overview__more">
+                  활동 보기
+                </RouterLink>
+              </div>
+            </template>
+            <el-empty v-if="!activities.length" description="아직 활동이 없어요" :image-size="48" />
+            <ActivityList v-else :items="activities" :grouped="false" data-test="recent-activity" />
           </el-card>
         </div>
       </template>
