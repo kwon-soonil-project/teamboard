@@ -17,6 +17,7 @@ import {
 import { projectsApi, type ProjectMember } from '@/api/projects'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { demoTaskData } from '@/mocks/taskDemo'
+import { useProjectSocket } from '@/realtime/useProjectSocket'
 import {
   assigneeFull,
   assigneeName,
@@ -70,7 +71,29 @@ async function load() {
   }
 }
 watch(projectId, load, { immediate: true })
-// TODO(실시간): 실시간 반영 PR이 합쳐지면 TASK_* 이벤트로 tasks 를 갱신하고, 다시 연결되면 load() 합니다.
+
+// ── 실시간: 다른 사람의 변경을 바로 반영합니다. 늦게 온 옛 버전 이벤트는 무시합니다.
+function applyTask(task: Task) {
+  const i = tasks.value.findIndex((t) => t.id === task.id)
+  if (i < 0) tasks.value.push(task)
+  else if (tasks.value[i]!.version <= task.version) tasks.value[i] = task
+}
+const socket = useProjectSocket(projectId)
+socket.on('TASK_CREATED', (e) => applyTask(e.payload as Task))
+socket.on('TASK_UPDATED', (e) => applyTask(e.payload as Task))
+socket.on('TASK_MOVED', (e) => applyTask(e.payload as Task))
+socket.on('TASK_DELETED', (e) => {
+  const ids = new Set((e.payload as { deletedIds: number[] }).deletedIds)
+  tasks.value = tasks.value.filter((t) => !ids.has(t.id))
+})
+socket.on('MILESTONE_CREATED', () =>
+  milestoneApi.list(projectId.value).then((m) => (milestones.value = m)),
+)
+socket.on('MILESTONE_UPDATED', () =>
+  milestoneApi.list(projectId.value).then((m) => (milestones.value = m)),
+)
+socket.on('MILESTONE_DELETED', () => load())
+socket.onReconnect(() => load())
 
 const filtered = computed(() =>
   tasks.value.filter((t) => assignee.value === '' || t.assigneeIds.includes(assignee.value)),
@@ -167,7 +190,7 @@ async function create() {
       dueDate: form.range?.[1] ?? null,
       assigneeIds: form.assigneeIds,
     })
-    tasks.value.push(created)
+    applyTask(created)
     dialogOpen.value = false
     Object.assign(form, {
       title: '',

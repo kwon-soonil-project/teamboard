@@ -1,6 +1,16 @@
 package com.teamboard.domain.notification;
 
-/** [임시] 실시간·알림 PR이 합쳐지면 그쪽 파일로 바뀝니다. */
+/** 알림 종류. DB 에는 이름 문자열로 저장합니다. */
 public enum NotificationType {
-    TASK_ASSIGNED, DUE_SOON
+    TASK_ASSIGNED,
+    DUE_SOON,
+    MEETING_INVITED,
+    MEETING_UPDATED,
+    MEETING_CANCELLED,
+    MEETING_REMINDER,
+    COMMENT_ADDED,
+    MENTION,
+    ROLE_CHANGED,
+    PROJECT_REMOVED,
+    TEAM_INVITED
 }
