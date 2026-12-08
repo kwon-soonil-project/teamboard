@@ -93,6 +93,10 @@ class DocumentApiTest {
         }
         jdbc.update("INSERT IGNORE INTO teams (id, name, owner_id, created_at, updated_at) "
                 + "VALUES (9001, '문서팀', ?, NOW(6), NOW(6))", MANAGER);
+        jdbc.update("INSERT IGNORE INTO team_members (team_id, user_id, role, joined_at, created_at, updated_at) "
+                + "VALUES (9001, ?, 'ADMIN', NOW(6), NOW(6), NOW(6))", MANAGER);
+        jdbc.update("INSERT IGNORE INTO team_members (team_id, user_id, role, joined_at, created_at, updated_at) "
+                + "VALUES (9001, ?, 'MEMBER', NOW(6), NOW(6), NOW(6))", EDITOR);
         for (long id : new long[] {PROJECT, OTHER_PROJECT}) {
             jdbc.update("INSERT IGNORE INTO projects (id, team_id, name, status, created_by, created_at, updated_at) "
                     + "VALUES (?, 9001, '문서 프로젝트', 'IN_PROGRESS', ?, NOW(6), NOW(6))", id, MANAGER);
@@ -379,5 +383,59 @@ class DocumentApiTest {
         mvc.perform(get("/api/v1/projects/{p}/documents/{d}/attachments", PROJECT, doc).with(user(String.valueOf(EDITOR))))
                 .andExpect(jsonPath("$.length()").value(0));
         verify(projectAccess, org.mockito.Mockito.atLeastOnce()).require(eq(PROJECT), anyLong(), any());
+    }
+
+    @Test
+    @DisplayName("팀 문서 카테고리: 기본 이름 바꾸기, 새 카테고리 추가, 없는 카테고리는 거부")
+    void teamCategories() throws Exception {
+        String base = "/api/v1/teams/9001/document-categories";
+        // 팀 MEMBER 는 추가·이름 변경 불가
+        mvc.perform(post(base).with(user(String.valueOf(EDITOR))).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"디자인\"}"))
+                .andExpect(status().isForbidden());
+
+        mvc.perform(patch(base + "/DEV").with(user(String.valueOf(MANAGER))).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"백엔드\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("DEV"))
+                .andExpect(jsonPath("$.name").value("백엔드"));
+        MvcResult created = mvc.perform(post(base).with(user(String.valueOf(MANAGER)))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"디자인 시안\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.builtIn").value(false))
+                .andReturn();
+        String code = JsonPath.read(created.getResponse().getContentAsString(), "$.code");
+        // 같은 이름은 409
+        mvc.perform(post(base).with(user(String.valueOf(MANAGER))).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"백엔드\"}"))
+                .andExpect(status().isConflict());
+
+        // 프로젝트 화면용 목록: 기본 5개 + 추가 1개, 바뀐 이름
+        mvc.perform(get("/api/v1/projects/{p}/document-categories", PROJECT).with(user(String.valueOf(VIEWER))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.code == 'DEV')].name").value("백엔드"))
+                .andExpect(jsonPath("$[?(@.code == '%s')].name".formatted(code)).value("디자인 시안"));
+
+        long doc = createDoc(EDITOR, "{\"title\":\"시안 모음\",\"category\":\"%s\"}".formatted(code));
+        mvc.perform(get("/api/v1/projects/{p}/documents", PROJECT).with(user(String.valueOf(VIEWER)))
+                        .param("category", code))
+                .andExpect(jsonPath("$[?(@.id == %d)].category".formatted(doc)).value(code));
+        mvc.perform(post("/api/v1/projects/{p}/documents", PROJECT).with(user(String.valueOf(EDITOR)))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"x\",\"category\":\"C999\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("DOCUMENT_CATEGORY_NOT_FOUND"));
+    }
+
+    @Test
+    @DisplayName("문서 목록에 댓글 수가 나온다 (삭제된 댓글 제외)")
+    void commentCount() throws Exception {
+        long doc = createDoc(EDITOR, "{\"title\":\"댓글 문서\",\"category\":\"ETC\"}");
+        for (int i = 0; i < 3; i++) {
+            jdbc.update("INSERT INTO comments (project_id, target_type, target_id, author_id, content, deleted_at, "
+                    + "created_at, updated_at) VALUES (?, 'DOCUMENT', ?, ?, '댓글', ?, NOW(6), NOW(6))",
+                    PROJECT, doc, EDITOR, i == 2 ? java.sql.Timestamp.valueOf(java.time.LocalDateTime.now()) : null);
+        }
+        mvc.perform(get("/api/v1/projects/{p}/documents", PROJECT).with(user(String.valueOf(VIEWER))))
+                .andExpect(jsonPath("$[?(@.id == %d)].commentCount".formatted(doc)).value(2));
     }
 }

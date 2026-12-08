@@ -28,7 +28,7 @@ public interface DocumentRepository extends JpaRepository<Document, Long> {
             + "     or lower(d.content) like lower(concat('%', :q, '%'))) "
             + "order by d.sortOrder asc, d.id asc")
     List<DocumentDto.Summary> findSummaries(@Param("projectId") Long projectId,
-            @Param("category") DocumentCategory category, @Param("q") String q);
+            @Param("category") String category, @Param("q") String q);
 
     List<Document> findByParentIdAndDeletedAtIsNull(Long parentId);
 

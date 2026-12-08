@@ -7,8 +7,6 @@ import com.teamboard.global.entity.BaseTimeEntity;
 import jakarta.persistence.Basic;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -44,9 +42,9 @@ public class Document extends BaseTimeEntity {
     @Column(nullable = false, length = MAX_TITLE_LENGTH)
     private String title;
 
-    @Enumerated(EnumType.STRING)
+    /** 카테고리 코드. 기본 PLAN/DESIGN/DEV/MEETING/ETC 와 팀이 추가한 코드(C1, C2 ...). 이름은 document_categories. */
     @Column(nullable = false, length = 20)
-    private DocumentCategory category;
+    private String category;
 
     @Column(nullable = false)
     private int sortOrder;
@@ -74,7 +72,7 @@ public class Document extends BaseTimeEntity {
 
     private LocalDateTime deletedAt;
 
-    public Document(Long projectId, Long parentId, String title, DocumentCategory category, int sortOrder,
+    public Document(Long projectId, Long parentId, String title, String category, int sortOrder,
             String content, Long authorId) {
         this.projectId = projectId;
         this.parentId = parentId;
@@ -98,7 +96,7 @@ public class Document extends BaseTimeEntity {
         this.title = title;
     }
 
-    public void changeCategory(DocumentCategory category) {
+    public void changeCategory(String category) {
         this.category = category;
     }
 
