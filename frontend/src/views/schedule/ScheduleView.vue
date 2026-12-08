@@ -1,34 +1,113 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { ElMessage } from 'element-plus'
 import PageHeader from '@/components/common/PageHeader.vue'
-import {
-  TODAY,
-  assigneeShort,
-  byProject,
-  meetings,
-  milestones,
-  statusLabel,
-  tasks,
-} from '@/mocks/projectData'
+import { calendarApi, STATUS_LABEL, type Milestone, type Task } from '@/api/tasks'
+import { listMeetings } from '@/api/meetings'
+import { demoTaskData } from '@/mocks/taskDemo'
+import { meetings as demoMeetings } from '@/mocks/projectData'
+import { useProjectSocket } from '@/realtime/useProjectSocket'
+import { assigneeShort, todayIso } from '@/utils/taskFormat'
 
 const route = useRoute()
 const projectId = computed(() => Number(route.params.projectId))
+/** 로그인 없이 화면만 볼 때는 API가 실패하면 예시 데이터로 보여 줍니다. */
+const devDemo = import.meta.env.DEV && import.meta.env.VITE_DEV_SKIP_AUTH === 'true'
 
+const TODAY = todayIso()
 const view = ref<'gantt' | 'calendar'>('gantt')
-const calendarDate = ref(new Date(`${TODAY}T00:00:00`))
+const calendarDate = ref(new Date())
 
-const projectTasks = computed(() => byProject(tasks, projectId.value))
-const projectMilestones = computed(() => byProject(milestones, projectId.value))
-const projectMeetings = computed(() => byProject(meetings, projectId.value))
+interface ScheduleMeeting {
+  id: string
+  date: string
+  time: string
+  title: string
+  place: string
+}
+
+const tasks = ref<Task[]>([])
+const projectMilestones = ref<Milestone[]>([])
+const projectMeetings = ref<ScheduleMeeting[]>([])
+const loading = ref(false)
+
+/** 지난달 1일 ~ 석 달 뒤 말일을 불러옵니다. (서버 최대 400일) */
+function loadRange() {
+  const now = new Date()
+  return {
+    from: todayIso(new Date(now.getFullYear(), now.getMonth() - 1, 1)),
+    to: todayIso(new Date(now.getFullYear(), now.getMonth() + 4, 0)),
+  }
+}
+
+async function load() {
+  loading.value = true
+  const { from, to } = loadRange()
+  try {
+    const [cal, meetings] = await Promise.all([
+      calendarApi.get(projectId.value, from, to),
+      listMeetings(projectId.value, `${from}T00:00:00`, `${to}T23:59:59`),
+    ])
+    tasks.value = cal.tasks
+    projectMilestones.value = cal.milestones
+    projectMeetings.value = meetings
+      .filter((m) => !m.cancelled)
+      .map((m) => ({
+        id: `${m.meetingId}-${m.originalStartAt}`,
+        date: m.startAt.slice(0, 10),
+        time: m.startAt.slice(11, 16),
+        title: m.title,
+        place: m.location ?? m.meetingUrl ?? '',
+      }))
+  } catch {
+    if (devDemo) {
+      const d = demoTaskData(projectId.value)
+      tasks.value = d.tasks
+      projectMilestones.value = d.milestones
+      projectMeetings.value = demoMeetings
+        .filter((m) => m.projectId === projectId.value)
+        .map((m) => ({ ...m, id: String(m.id) }))
+    } else {
+      ElMessage.error('일정을 불러오지 못했습니다.')
+    }
+  } finally {
+    loading.value = false
+  }
+}
+watch(projectId, load, { immediate: true })
+
+// 실시간: 작업·마일스톤·회의가 바뀌면 잠시 모았다가 다시 불러옵니다.
+let reloadTimer: ReturnType<typeof setTimeout> | undefined
+function scheduleReload() {
+  clearTimeout(reloadTimer)
+  reloadTimer = setTimeout(load, 300)
+}
+const socket = useProjectSocket(projectId)
+socket.on('*', (e) => {
+  if (/^(TASK|MILESTONE|MEETING)_/.test(e.type)) scheduleReload()
+})
+socket.onReconnect(load)
+
+/** 간트에 그릴 작업: 날짜가 하나도 없으면 빼고, 한쪽만 있으면 하루짜리로 그립니다. */
+const projectTasks = computed(() =>
+  tasks.value.flatMap((t) => {
+    const start = t.startDate ?? t.dueDate
+    const end = t.dueDate ?? t.startDate
+    return start && end ? [{ ...t, start, end }] : []
+  }),
+)
+const datedMilestones = computed(() =>
+  projectMilestones.value.flatMap((m) => (m.dueDate ? [{ ...m, dueDate: m.dueDate }] : [])),
+)
 
 // ── 간트: 가장 이른 시작일 ~ 가장 늦은 마감일을 하루 단위로 나눕니다.
 const DAY = 86_400_000
 const toTime = (d: string) => new Date(`${d}T00:00:00`).getTime()
 const range = computed(() => {
   const dates = [
-    ...projectTasks.value.flatMap((t) => [t.startDate, t.dueDate]),
-    ...projectMilestones.value.map((m) => m.dueDate),
+    ...projectTasks.value.flatMap((t) => [t.start, t.end]),
+    ...datedMilestones.value.map((m) => m.dueDate),
   ].sort()
   return { start: dates[0] ?? TODAY, end: dates[dates.length - 1] ?? TODAY }
 })
@@ -49,13 +128,13 @@ const barStyle = (start: string, end: string) => ({
 // ── 캘린더: 날짜별로 마감 작업·마일스톤·회의를 모읍니다.
 function eventsOn(date: string) {
   return [
-    ...projectMilestones.value
+    ...datedMilestones.value
       .filter((m) => m.dueDate === date)
-      .map((m) => ({ key: `m${m.id}`, kind: 'milestone', text: `◆ ${m.title}` })),
+      .map((m) => ({ key: `m${m.id}`, kind: 'milestone', text: `◆ ${m.name}` })),
     ...projectMeetings.value
       .filter((m) => m.date === date)
       .map((m) => ({ key: `c${m.id}`, kind: 'meeting', text: `${m.time} ${m.title}` })),
-    ...projectTasks.value
+    ...tasks.value
       .filter((t) => t.dueDate === date)
       .map((t) => ({ key: `t${t.id}`, kind: 'task', text: `마감: ${t.title}` })),
   ]
@@ -73,7 +152,10 @@ function eventsOn(date: string) {
       </template>
     </PageHeader>
 
-    <el-empty v-if="!projectTasks.length" description="이 프로젝트에는 예시 데이터가 없습니다" />
+    <el-empty
+      v-if="!loading && !projectTasks.length && !datedMilestones.length"
+      description="날짜가 있는 작업·마일스톤이 없습니다"
+    />
 
     <template v-else>
       <el-card v-if="view === 'gantt'" shadow="never" class="gantt">
@@ -95,9 +177,9 @@ function eventsOn(date: string) {
           <div class="gantt__name">마일스톤</div>
           <div class="gantt__track">
             <el-tooltip
-              v-for="m in projectMilestones"
+              v-for="m in datedMilestones"
               :key="m.id"
-              :content="`${m.title} (${m.dueDate})`"
+              :content="`${m.name} (${m.dueDate})`"
             >
               <span class="gantt__diamond" :style="{ left: `${pct(m.dueDate, 0.5)}%` }">◆</span>
             </el-tooltip>
@@ -110,10 +192,10 @@ function eventsOn(date: string) {
             <span class="gantt__who">{{ assigneeShort(t.assignees) }}</span>
           </div>
           <div class="gantt__track">
-            <el-tooltip :content="`${statusLabel[t.status]} · ${t.startDate} ~ ${t.dueDate}`">
+            <el-tooltip :content="`${STATUS_LABEL[t.status]} · ${t.start} ~ ${t.end}`">
               <div
                 :class="['gantt__bar', `gantt__bar--${t.status}`]"
-                :style="barStyle(t.startDate, t.dueDate)"
+                :style="barStyle(t.start, t.end)"
               />
             </el-tooltip>
           </div>

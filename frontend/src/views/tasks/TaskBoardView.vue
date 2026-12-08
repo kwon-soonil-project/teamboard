@@ -1,57 +1,133 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { ElMessage } from 'element-plus'
 import PageHeader from '@/components/common/PageHeader.vue'
 import {
-  TODAY,
-  assigneeFull,
-  assigneeShort,
-  byProject,
-  members,
-  milestones,
-  priorityLabel,
-  priorityTag,
-  statusLabel,
-  tasks,
+  isConflict,
+  milestoneApi,
+  PRIORITY_LABEL,
+  STATUS_LABEL,
+  taskApi,
+  type Milestone,
+  type Task,
+  type TaskPriority,
   type TaskStatus,
-} from '@/mocks/projectData'
+} from '@/api/tasks'
+import { projectsApi, type ProjectMember } from '@/api/projects'
+import { useWorkspaceStore } from '@/stores/workspace'
+import { demoTaskData } from '@/mocks/taskDemo'
+import { useProjectSocket } from '@/realtime/useProjectSocket'
+import {
+  assigneeFull,
+  assigneeName,
+  assigneeShort,
+  isLate,
+  priorityTag,
+  sortOrderBetween,
+} from '@/utils/taskFormat'
 
 const route = useRoute()
 const projectId = computed(() => Number(route.params.projectId))
+const workspace = useWorkspaceStore()
+/** 로그인 없이 화면만 볼 때는 API가 실패하면 예시 데이터로 보여 줍니다. */
+const devDemo = import.meta.env.DEV && import.meta.env.VITE_DEV_SKIP_AUTH === 'true'
+const demo = ref(false)
+/** VIEWER는 끌기·추가가 막힙니다. (최종 판단은 서버) */
+const canEdit = computed(() => demo.value || workspace.can('EDITOR'))
 
 const view = ref<'board' | 'list'>('board')
-const assignee = ref('')
+const assignee = ref<number | ''>('')
+
+const tasks = ref<Task[]>([])
+const milestones = ref<Milestone[]>([])
+const members = ref<ProjectMember[]>([])
+const loading = ref(false)
+
+async function load() {
+  loading.value = true
+  try {
+    const [t, m, mem] = await Promise.all([
+      taskApi.list(projectId.value),
+      milestoneApi.list(projectId.value),
+      projectsApi.members(projectId.value),
+    ])
+    tasks.value = t
+    milestones.value = m
+    members.value = mem
+    demo.value = false
+  } catch {
+    if (devDemo) {
+      const d = demoTaskData(projectId.value)
+      tasks.value = d.tasks
+      milestones.value = d.milestones
+      members.value = d.members
+      demo.value = true
+    } else {
+      ElMessage.error('작업을 불러오지 못했습니다.')
+    }
+  } finally {
+    loading.value = false
+  }
+}
+watch(projectId, load, { immediate: true })
+
+// ── 실시간: 다른 사람의 변경을 바로 반영합니다. 늦게 온 옛 버전 이벤트는 무시합니다.
+function applyTask(task: Task) {
+  const i = tasks.value.findIndex((t) => t.id === task.id)
+  if (i < 0) tasks.value.push(task)
+  else if (tasks.value[i]!.version <= task.version) tasks.value[i] = task
+}
+const socket = useProjectSocket(projectId)
+socket.on('TASK_CREATED', (e) => applyTask(e.payload as Task))
+socket.on('TASK_UPDATED', (e) => applyTask(e.payload as Task))
+socket.on('TASK_MOVED', (e) => applyTask(e.payload as Task))
+socket.on('TASK_DELETED', (e) => {
+  const ids = new Set((e.payload as { deletedIds: number[] }).deletedIds)
+  tasks.value = tasks.value.filter((t) => !ids.has(t.id))
+})
+socket.on('MILESTONE_CREATED', () =>
+  milestoneApi.list(projectId.value).then((m) => (milestones.value = m)),
+)
+socket.on('MILESTONE_UPDATED', () =>
+  milestoneApi.list(projectId.value).then((m) => (milestones.value = m)),
+)
+socket.on('MILESTONE_DELETED', () => load())
+socket.onReconnect(() => load())
 
 const filtered = computed(() =>
-  byProject(tasks, projectId.value).filter(
-    (t) => !assignee.value || t.assignees.includes(assignee.value),
-  ),
+  tasks.value.filter((t) => assignee.value === '' || t.assigneeIds.includes(assignee.value)),
 )
 const columns = computed(() =>
-  (Object.keys(statusLabel) as TaskStatus[]).map((s) => ({
+  (Object.keys(STATUS_LABEL) as TaskStatus[]).map((s) => ({
     status: s,
-    label: statusLabel[s],
+    label: STATUS_LABEL[s],
     items: filtered.value.filter((t) => t.status === s).sort((x, y) => x.sortOrder - y.sortOrder),
   })),
 )
 
-/**
- * 작업 이동을 반영하는 한 곳. 지금은 예시 데이터만 바꿉니다.
- * TODO(작업 기능): taskApi.move(taskId, { status, sortOrder }) 호출로 바꿔 주세요.
- */
-function onMove(taskId: number, status: TaskStatus, sortOrder: number) {
-  const task = tasks.find((t) => t.id === taskId)
+/** 작업 이동을 반영하는 한 곳. 화면을 먼저 바꾸고 서버에 저장합니다. 409면 최신 목록으로 되돌립니다. */
+async function onMove(taskId: number, status: TaskStatus, sortOrder: number) {
+  const task = tasks.value.find((t) => t.id === taskId)
   if (!task) return
+  const before = { status: task.status, sortOrder: task.sortOrder }
   task.status = status
   task.sortOrder = sortOrder
-}
-
-/** 놓을 자리의 위(a)·아래(b) 카드로 새 sortOrder 를 정합니다. */
-function sortOrderBetween(above?: { sortOrder: number }, below?: { sortOrder: number }) {
-  if (above && below) return (above.sortOrder + below.sortOrder) / 2
-  if (below) return below.sortOrder - 1
-  if (above) return above.sortOrder + 1
-  return 1
+  if (demo.value) return
+  try {
+    Object.assign(
+      task,
+      await taskApi.move(projectId.value, taskId, { version: task.version, status, sortOrder }),
+    )
+  } catch (e) {
+    Object.assign(task, before)
+    ElMessage.error(
+      isConflict(e)
+        ? '다른 사람이 먼저 수정했습니다. 최신 내용으로 다시 불러옵니다.'
+        : '작업을 옮기지 못했습니다.',
+    )
+    await load()
+  }
 }
 
 // ── 드래그: 카드 위에 놓으면 그 카드 앞에, 열의 빈 곳에 놓으면 맨 아래에 들어갑니다.
@@ -82,17 +158,62 @@ function onDrop(status: TaskStatus, beforeId: number | null = null) {
   const others = column.items.filter((t) => t.id !== id)
   const found = beforeId == null ? -1 : others.findIndex((t) => t.id === beforeId)
   const index = found < 0 ? others.length : found
-  onMove(id, status, sortOrderBetween(others[index - 1], others[index]))
+  void onMove(id, status, sortOrderBetween(others[index - 1], others[index]))
 }
 
-const milestoneName = (id: number) => milestones.find((m) => m.id === id)?.title ?? ''
+const milestoneName = (id: number | null) => milestones.value.find((m) => m.id === id)?.name ?? ''
+const memberLabel = (m: ProjectMember) => m.name ?? m.email ?? `#${m.userId}`
+
+// ── 새 작업
+const priorities = Object.keys(PRIORITY_LABEL) as TaskPriority[]
+const dialogOpen = ref(false)
+const saving = ref(false)
+const form = reactive({
+  title: '',
+  priority: 'MEDIUM' as TaskPriority,
+  milestoneId: null as number | null,
+  range: null as [string, string] | null,
+  assigneeIds: [] as number[],
+})
+async function create() {
+  if (!form.title.trim()) {
+    ElMessage.warning('제목을 입력해 주세요.')
+    return
+  }
+  saving.value = true
+  try {
+    const created = await taskApi.create(projectId.value, {
+      title: form.title,
+      priority: form.priority,
+      milestoneId: form.milestoneId,
+      startDate: form.range?.[0] ?? null,
+      dueDate: form.range?.[1] ?? null,
+      assigneeIds: form.assigneeIds,
+    })
+    applyTask(created)
+    dialogOpen.value = false
+    Object.assign(form, {
+      title: '',
+      priority: 'MEDIUM',
+      milestoneId: null,
+      range: null,
+      assigneeIds: [],
+    })
+  } catch {
+    ElMessage.error('작업을 만들지 못했습니다.')
+  } finally {
+    saving.value = false
+  }
+}
 </script>
 
 <template>
   <div>
     <PageHeader title="작업" description="카드를 끌어 다른 열에 놓으면 상태가 바뀝니다">
       <template #actions>
-        <el-button type="primary" disabled>새 작업</el-button>
+        <el-button type="primary" :disabled="!canEdit || demo" @click="dialogOpen = true"
+          >새 작업</el-button
+        >
       </template>
     </PageHeader>
 
@@ -102,11 +223,11 @@ const milestoneName = (id: number) => milestones.find((m) => m.id === id)?.title
         <el-radio-button value="list">목록</el-radio-button>
       </el-radio-group>
       <el-select v-model="assignee" placeholder="담당자 전체" clearable style="width: 160px">
-        <el-option v-for="m in members" :key="m.id" :label="m.name" :value="m.name" />
+        <el-option v-for="m in members" :key="m.userId" :label="memberLabel(m)" :value="m.userId" />
       </el-select>
     </div>
 
-    <div v-if="view === 'board'" class="tasks__board">
+    <div v-if="view === 'board'" v-loading="loading" class="tasks__board">
       <section
         v-for="col in columns"
         :key="col.status"
@@ -121,7 +242,7 @@ const milestoneName = (id: number) => milestones.find((m) => m.id === id)?.title
           v-for="t in col.items"
           :key="t.id"
           shadow="hover"
-          draggable="true"
+          :draggable="canEdit"
           :class="[
             'tasks__card',
             {
@@ -139,12 +260,13 @@ const milestoneName = (id: number) => milestones.find((m) => m.id === id)?.title
             <div class="tasks__assignee" data-test="task-assignee">
               <span class="tasks__avatars">
                 <el-avatar
-                  v-for="name in t.assignees.slice(0, 3)"
-                  :key="name"
+                  v-for="a in t.assignees.slice(0, 3)"
+                  :key="a.userId"
                   :size="20"
+                  :src="a.profileImageUrl ?? undefined"
                   class="tasks__avatar"
                 >
-                  {{ name.slice(0, 1) }}
+                  {{ assigneeName(a).slice(0, 1) }}
                 </el-avatar>
               </span>
               <span>{{ assigneeShort(t.assignees) }}</span>
@@ -152,9 +274,9 @@ const milestoneName = (id: number) => milestones.find((m) => m.id === id)?.title
           </el-tooltip>
           <div class="tasks__meta">
             <el-tag size="small" :type="priorityTag[t.priority]">{{
-              priorityLabel[t.priority]
+              PRIORITY_LABEL[t.priority]
             }}</el-tag>
-            <span :class="{ tasks__late: t.status !== 'DONE' && t.dueDate <= TODAY }">
+            <span v-if="t.dueDate" :class="{ tasks__late: isLate(t) }">
               ~{{ t.dueDate.slice(5) }}
             </span>
           </div>
@@ -164,29 +286,66 @@ const milestoneName = (id: number) => milestones.find((m) => m.id === id)?.title
     </div>
 
     <el-card v-else shadow="never">
-      <el-table :data="filtered">
+      <el-table v-loading="loading" :data="filtered" empty-text="작업이 없습니다">
         <el-table-column prop="title" label="작업" />
         <el-table-column label="상태" width="100">
-          <template #default="{ row }">{{ statusLabel[row.status as TaskStatus] }}</template>
+          <template #default="{ row }">{{ STATUS_LABEL[row.status as TaskStatus] }}</template>
         </el-table-column>
         <el-table-column label="우선순위" width="90">
           <template #default="{ row }">
-            <el-tag size="small" :type="priorityTag[row.priority as keyof typeof priorityTag]">
-              {{ priorityLabel[row.priority as keyof typeof priorityLabel] }}
+            <el-tag size="small" :type="priorityTag[row.priority as TaskPriority]">
+              {{ PRIORITY_LABEL[row.priority as TaskPriority] }}
             </el-tag>
           </template>
         </el-table-column>
         <el-table-column label="담당" width="140">
-          <template #default="{ row }">{{ assigneeFull(row.assignees) }}</template>
+          <template #default="{ row }">{{ assigneeFull((row as Task).assignees) }}</template>
         </el-table-column>
         <el-table-column label="기간" width="200">
-          <template #default="{ row }">{{ row.startDate }} ~ {{ row.dueDate.slice(5) }}</template>
+          <template #default="{ row }">
+            {{ row.startDate ?? '' }} ~ {{ row.dueDate?.slice(5) ?? '' }}
+          </template>
         </el-table-column>
         <el-table-column label="마일스톤" width="170">
           <template #default="{ row }">{{ milestoneName(row.milestoneId) }}</template>
         </el-table-column>
       </el-table>
     </el-card>
+
+    <el-dialog v-model="dialogOpen" title="새 작업" width="480px">
+      <el-form label-width="80px" @submit.prevent="create">
+        <el-form-item label="제목">
+          <el-input v-model="form.title" maxlength="200" />
+        </el-form-item>
+        <el-form-item label="기간">
+          <el-date-picker v-model="form.range" type="daterange" value-format="YYYY-MM-DD" />
+        </el-form-item>
+        <el-form-item label="담당자">
+          <el-select v-model="form.assigneeIds" multiple placeholder="미배정">
+            <el-option
+              v-for="m in members"
+              :key="m.userId"
+              :label="memberLabel(m)"
+              :value="m.userId"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="우선순위">
+          <el-select v-model="form.priority">
+            <el-option v-for="p in priorities" :key="p" :label="PRIORITY_LABEL[p]" :value="p" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="마일스톤">
+          <el-select v-model="form.milestoneId" clearable placeholder="없음">
+            <el-option v-for="m in milestones" :key="m.id" :label="m.name" :value="m.id" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="dialogOpen = false">취소</el-button>
+        <el-button type="primary" :loading="saving" @click="create">추가</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 

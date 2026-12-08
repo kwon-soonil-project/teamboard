@@ -53,7 +53,13 @@ public enum ErrorCode {
     MEETING_OCCURRENCE_CANCELLED(HttpStatus.BAD_REQUEST, "취소된 회차는 바꿀 수 없습니다."),
     MEETING_INVALID_RESPONSE(HttpStatus.BAD_REQUEST, "참석, 불참, 미정 중 하나로 답해 주세요."),
     MEETING_ATTENDEE_NOT_MEMBER(HttpStatus.BAD_REQUEST, "프로젝트 멤버만 참석자로 넣을 수 있습니다."),
-    MEETING_NOT_ATTENDEE(HttpStatus.FORBIDDEN, "이 회의의 참석자가 아닙니다.");
+    MEETING_NOT_ATTENDEE(HttpStatus.FORBIDDEN, "이 회의의 참석자가 아닙니다."),
+
+    // 작업·마일스톤
+    TASK_NOT_FOUND(HttpStatus.NOT_FOUND, "작업을 찾을 수 없습니다."),
+    TASK_CONFLICT(HttpStatus.CONFLICT, "다른 사람이 먼저 작업을 수정했습니다. 최신 내용을 확인해 주세요."),
+    MILESTONE_NOT_FOUND(HttpStatus.NOT_FOUND, "마일스톤을 찾을 수 없습니다."),
+    MILESTONE_CONFLICT(HttpStatus.CONFLICT, "다른 사람이 먼저 마일스톤을 수정했습니다.");
 
     private final HttpStatus status;
     private final String message;
