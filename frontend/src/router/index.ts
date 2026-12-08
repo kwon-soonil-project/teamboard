@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
 import authRoutes from './routes/auth'
 import homeRoutes from './routes/home'
 import teamRoutes from './routes/teams'
@@ -25,6 +26,25 @@ const router = createRouter({
       meta: { title: '페이지를 찾을 수 없음', public: true },
     },
   ],
+})
+
+/**
+ * 백엔드 없이 화면만 다듬을 때 로그인 확인을 건너뜁니다. (개발 서버에서만)
+ * frontend/.env.development.local 에 VITE_DEV_SKIP_AUTH=true 를 넣으면 켜집니다.
+ */
+const skipAuth = import.meta.env.DEV && import.meta.env.VITE_DEV_SKIP_AUTH === 'true'
+
+// 로그인 확인: 첫 진입 때 쿠키로 로그인 상태를 되살리고, 필요한 화면이면 로그인으로 보냅니다.
+router.beforeEach(async (to) => {
+  if (skipAuth) return
+  const auth = useAuthStore()
+  await auth.restore()
+  if (!to.meta.public && !auth.isLoggedIn) {
+    return { name: 'login', query: { redirect: to.fullPath } }
+  }
+  if (to.meta.guestOnly && auth.isLoggedIn) {
+    return { name: 'home' }
+  }
 })
 
 router.afterEach((to) => {

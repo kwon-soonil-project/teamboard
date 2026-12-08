@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router'
 import { ArrowDown, Bell } from '@element-plus/icons-vue'
+import { computed } from 'vue'
 import { useWorkspaceStore } from '@/stores/workspace'
+import { useAuthStore } from '@/stores/auth'
 
 /**
  * 상단바: 로고 · 팀 이동 · 프로젝트 이동 | 알림 · 내 메뉴.
@@ -10,13 +12,17 @@ import { useWorkspaceStore } from '@/stores/workspace'
 const router = useRouter()
 const workspace = useWorkspaceStore()
 
-// TODO(로그인 기능): authStore 의 내 정보로 바꿔 주세요.
-const me = { name: '홍길동' }
+const auth = useAuthStore()
+// 로그인 확인을 건너뛴 개발 화면에서는 이름이 없으니 '게스트'로 보여 줍니다.
+const me = computed(() => ({ name: auth.user?.name ?? '게스트' }))
 // TODO(알림 기능): 읽지 않은 알림 수로 바꿔 주세요.
 const unread = 0
 
-function onUserCommand(command: string) {
-  if (command === 'logout') router.push('/login')
+async function onUserCommand(command: string) {
+  if (command === 'logout') {
+    await auth.logout()
+    await router.push('/login')
+  }
 }
 </script>
 

@@ -6,13 +6,13 @@ const routes: RouteRecordRaw[] = [
     path: '/login',
     name: 'login',
     component: () => import('@/views/auth/LoginView.vue'),
-    meta: { layout: 'auth', title: '로그인', public: true },
+    meta: { layout: 'auth', title: '로그인', public: true, guestOnly: true },
   },
   {
     path: '/signup',
     name: 'signup',
     component: () => import('@/views/auth/SignupView.vue'),
-    meta: { layout: 'auth', title: '회원가입', public: true },
+    meta: { layout: 'auth', title: '회원가입', public: true, guestOnly: true },
   },
   {
     path: '/invite/:token',
