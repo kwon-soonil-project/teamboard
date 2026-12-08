@@ -43,9 +43,10 @@ claude mcp add teamboard \
 | 일정 | list_milestones, list_calendar |
 | 회의 | list_meetings, get_meeting, create_meeting, respond_meeting, link_meeting_minutes |
 | 문서 | list_documents, read_document, create_document, update_document, append_to_document |
+| 댓글 | list_comments, add_comment |
 | 알림 | list_notifications |
 
-- 권한은 서버가 판단합니다. VIEWER 키로 쓰기 도구를 부르면 403 과 안내가 돌아옵니다.
+- 권한은 서버가 판단합니다. VIEWER 키로 쓰기 도구를 부르면 403 과 안내가 돌아옵니다(댓글은 VIEWER 도 쓸 수 있음).
 - `version`(낙관적 잠금)이 필요한 수정은 안 주면 최신 값을 먼저 읽어 채웁니다. 409 가 나면 다시 읽고 시도하라고 안내합니다.
 - 문서는 `read_document` 가 돌려준 `revision` 을 `update_document` 의 `baseRevision` 으로 넘깁니다. 그 사이 누가 고쳤으면 409 와 최신 내용이 옵니다. 고친 내용은 편집 중인 사람 화면에도 바로 반영되고 버전 기록이 남습니다.
 - 회의 시각은 시간대 없는 `YYYY-MM-DDTHH:mm:ss`(서버 시간 기준)입니다.

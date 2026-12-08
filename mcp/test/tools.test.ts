@@ -80,7 +80,7 @@ describe('teamboard-mcp', () => {
     const { tools } = await client.listTools()
     const names = tools.map((t) => t.name)
     for (const n of ['whoami', 'list_projects', 'get_project_overview', 'list_tasks', 'move_task', 'create_meeting',
-      'read_document', 'update_document', 'append_to_document', 'list_notifications']) {
+      'read_document', 'update_document', 'append_to_document', 'list_comments', 'add_comment', 'list_notifications']) {
       assert.ok(names.includes(n), n)
     }
     assert.equal(tools.find((t) => t.name === 'list_tasks')!.annotations?.readOnlyHint, true)
@@ -106,6 +106,18 @@ describe('teamboard-mcp', () => {
     route('GET', '/projects/3/tasks', { body: [] })
     await call('list_tasks', { projectId: 3, status: 'TODO', assigneeId: 7 })
     assert.deepEqual(calls[0]!.query, { status: 'TODO', assigneeId: '7' })
+  })
+
+  it('add_comment 는 댓글 본문·답글·멘션을 POST 한다', async () => {
+    route('POST', '/projects/3/comments', (req) => ({ status: 201, body: { id: 9, ...(req.body as object) } }))
+    await call('add_comment', { projectId: 3, targetType: 'TASK', targetId: 5, content: '@봇 확인', mentionIds: [7] })
+    assert.deepEqual(calls.at(-1)!.body, { targetType: 'TASK', targetId: 5, content: '@봇 확인', mentionIds: [7] })
+  })
+
+  it('list_comments 는 대상을 쿼리로 보낸다', async () => {
+    route('GET', '/projects/3/comments', { body: [] })
+    await call('list_comments', { projectId: 3, targetType: 'DOCUMENT', targetId: 4 })
+    assert.deepEqual(calls.at(-1)!.query, { targetType: 'DOCUMENT', targetId: '4' })
   })
 
   it('move_task 는 version 이 없으면 먼저 읽고 status 로 PATCH 한다', async () => {
