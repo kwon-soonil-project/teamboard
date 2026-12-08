@@ -71,7 +71,7 @@ function formatTime(iso: string) {
         </el-table-column>
         <el-table-column v-if="doc?.canEdit" width="80">
           <template #default="{ row }">
-            <el-button link size="small" type="primary" @click.stop="restore(row)">복원</el-button>
+            <el-button link size="small" type="primary" @click.stop="restore(row as RevisionSummary)">복원</el-button>
           </template>
         </el-table-column>
       </el-table>

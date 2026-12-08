@@ -1,5 +1,5 @@
 -- 문서 기능: 문서, 버전 기록, 템플릿, 첨부파일
--- projects·users 를 가리키는 FK 는 해당 테이블이 main 에 들어온 뒤 별도 마이그레이션으로 추가합니다.
+-- 프로젝트가 지워지면(DB cascade) 문서·버전·템플릿·첨부 정보도 함께 지워집니다. 스토리지의 파일은 남으니 따로 정리합니다.
 
 CREATE TABLE documents (
     id                 BIGINT       NOT NULL AUTO_INCREMENT,
@@ -19,7 +19,10 @@ CREATE TABLE documents (
     updated_at         DATETIME(6)  NOT NULL,
     PRIMARY KEY (id),
     KEY idx_documents_project (project_id, deleted_at, parent_id, sort_order),
-    CONSTRAINT fk_documents_parent FOREIGN KEY (parent_id) REFERENCES documents (id)
+    CONSTRAINT fk_documents_project FOREIGN KEY (project_id) REFERENCES projects (id) ON DELETE CASCADE,
+    CONSTRAINT fk_documents_parent FOREIGN KEY (parent_id) REFERENCES documents (id) ON DELETE CASCADE,
+    CONSTRAINT fk_documents_author FOREIGN KEY (author_id) REFERENCES users (id),
+    CONSTRAINT fk_documents_last_editor FOREIGN KEY (last_editor_id) REFERENCES users (id) ON DELETE SET NULL
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
 
 CREATE TABLE document_revisions (
@@ -36,7 +39,8 @@ CREATE TABLE document_revisions (
     updated_at   DATETIME(6)  NOT NULL,
     PRIMARY KEY (id),
     UNIQUE KEY uk_document_revisions_no (document_id, revision_no),
-    CONSTRAINT fk_document_revisions_document FOREIGN KEY (document_id) REFERENCES documents (id)
+    CONSTRAINT fk_document_revisions_document FOREIGN KEY (document_id) REFERENCES documents (id) ON DELETE CASCADE,
+    CONSTRAINT fk_document_revisions_editor FOREIGN KEY (editor_id) REFERENCES users (id) ON DELETE SET NULL
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
 
 CREATE TABLE document_templates (
@@ -50,7 +54,9 @@ CREATE TABLE document_templates (
     created_at  DATETIME(6)  NOT NULL,
     updated_at  DATETIME(6)  NOT NULL,
     PRIMARY KEY (id),
-    KEY idx_document_templates_project (project_id)
+    KEY idx_document_templates_project (project_id),
+    CONSTRAINT fk_document_templates_project FOREIGN KEY (project_id) REFERENCES projects (id) ON DELETE CASCADE,
+    CONSTRAINT fk_document_templates_creator FOREIGN KEY (created_by) REFERENCES users (id) ON DELETE SET NULL
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
 
 CREATE TABLE attachments (
@@ -67,7 +73,9 @@ CREATE TABLE attachments (
     updated_at   DATETIME(6)  NOT NULL,
     PRIMARY KEY (id),
     UNIQUE KEY uk_attachments_storage_key (storage_key),
-    KEY idx_attachments_target (target_type, target_id)
+    KEY idx_attachments_target (target_type, target_id),
+    CONSTRAINT fk_attachments_project FOREIGN KEY (project_id) REFERENCES projects (id) ON DELETE CASCADE,
+    CONSTRAINT fk_attachments_uploader FOREIGN KEY (uploader_id) REFERENCES users (id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
 
 -- 기본 템플릿

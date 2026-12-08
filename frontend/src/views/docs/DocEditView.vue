@@ -7,6 +7,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { http } from '@/api/http'
+import { useAuthStore } from '@/stores/auth'
 import {
   CATEGORY_LABELS,
   MAX_ATTACHMENT_SIZE,
@@ -19,6 +20,7 @@ import CollabEditor, { type CollabUser } from '@/components/docs/CollabEditor.vu
 import { apiCode, apiMessage } from './docErrors'
 
 const route = useRoute()
+const auth = useAuthStore()
 const router = useRouter()
 const projectId = computed(() => Number(route.params.projectId))
 const docId = computed(() => Number(route.params.docId))
@@ -44,11 +46,8 @@ async function load() {
 }
 
 onMounted(async () => {
-  // 커서 옆에 보일 내 이름. 로그인 기능의 내 정보 API 를 씁니다.
-  userName.value = await http
-    .get<{ name: string }>('/api/v1/users/me')
-    .then((r) => r.data.name)
-    .catch(() => '익명')
+  // 커서 옆에 보일 내 이름
+  userName.value = auth.user?.name ?? '익명'
   await Promise.all([load(), loadAttachments()])
 })
 watch(docId, () => Promise.all([load(), loadAttachments()]))
