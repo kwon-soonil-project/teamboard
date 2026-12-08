@@ -1,9 +1,12 @@
-<script setup lang="ts"></script>
+<script setup lang="ts">
+import NotificationBell from '@/components/NotificationBell.vue'
+</script>
 
 <template>
   <el-container class="layout">
     <el-header class="layout__header">
       <RouterLink to="/" class="layout__logo">TeamBoard</RouterLink>
+      <NotificationBell class="layout__bell" />
     </el-header>
     <el-main>
       <slot />
@@ -19,6 +22,9 @@
   display: flex;
   align-items: center;
   border-bottom: 1px solid var(--el-border-color-light);
+}
+.layout__bell {
+  margin-left: auto;
 }
 .layout__logo {
   font-size: 20px;
