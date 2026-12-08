@@ -6,6 +6,7 @@ import { projectsApi, type ProjectMember } from '@/api/projects'
 import { useProjectSocket } from '@/realtime/useProjectSocket'
 import { useAuthStore } from '@/stores/auth'
 import { useWorkspaceStore } from '@/stores/workspace'
+import { usePresenceStore } from '@/stores/presence'
 
 /**
  * 상단바의 "지금 이 프로젝트를 보는 팀원" 아바타 (최소 모양, 디자인은 따로 다듬습니다).
@@ -39,6 +40,18 @@ socket.on<{ userId: number }>('MEMBER_REMOVED', (e) => {
   const teamId = workspace.currentTeam?.id
   void router.push(teamId ? `/teams/${teamId}` : '/')
 })
+
+// 문서 목록의 "OOO 님이 편집 중" 표시에서도 쓰도록 공유합니다.
+const presence = usePresenceStore()
+watch(
+  [() => socket.viewers.value, members],
+  ([v, m]) => {
+    presence.projectId = props.projectId
+    presence.viewers = v
+    presence.names = Object.fromEntries(m.map((x) => [x.userId, x.name ?? x.email ?? `사용자 ${x.userId}`]))
+  },
+  { immediate: true },
+)
 
 const viewers = computed(() =>
   socket.viewers.value.map((v) => {

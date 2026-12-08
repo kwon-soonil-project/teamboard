@@ -5,7 +5,7 @@ import PageHeader from '@/components/common/PageHeader.vue'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { projectRoleLabel, projectStatusLabel } from '@/api/projects'
 import { STATUS_LABEL, type TaskStatus } from '@/api/tasks'
-import { CATEGORY_LABELS } from '@/api/documents'
+import { useDocumentCategories } from '@/composables/useDocumentCategories'
 import { formatMeetingTime } from '@/api/meetings'
 import { dashboardApi, type Dashboard, type DashboardTask } from '@/api/dashboard'
 import { useProjectSocket } from '@/realtime/useProjectSocket'
@@ -15,6 +15,7 @@ import ActivityList from '@/components/activity/ActivityList.vue'
 // 개요 화면은 대시보드 API와 최근 활동 API로 채웁니다.
 const route = useRoute()
 const projectId = computed(() => Number(route.params.projectId))
+const { label: categoryLabel } = useDocumentCategories(projectId)
 const workspace = useWorkspaceStore()
 const project = computed(() => workspace.currentProject!)
 const dashboard = ref<Dashboard | null>(null)
@@ -269,7 +270,7 @@ const maxOpen = computed(() => Math.max(1, ...(dashboard.value?.members ?? []).m
             />
             <ul v-else class="overview__list" data-test="recent-docs">
               <li v-for="d in dashboard.recentDocuments" :key="d.id">
-                <el-tag size="small" effect="plain">{{ CATEGORY_LABELS[d.category] }}</el-tag>
+                <el-tag size="small" effect="plain">{{ categoryLabel(d.category) }}</el-tag>
                 <RouterLink
                   :to="{ name: 'doc-edit', params: { docId: d.id } }"
                   class="overview__link"
