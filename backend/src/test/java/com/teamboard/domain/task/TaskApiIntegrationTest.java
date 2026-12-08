@@ -99,6 +99,8 @@ class TaskApiIntegrationTest {
                 """, PROJECT);
         taskRepository.deleteAll();
         milestoneRepository.deleteAll();
+        jdbc.update("DELETE FROM labels");
+        jdbc.update("DELETE FROM documents");
         roles.clear();
         roles.put(MANAGER, ProjectRole.MANAGER);
         roles.put(EDITOR, ProjectRole.EDITOR);
@@ -326,5 +328,72 @@ class TaskApiIntegrationTest {
         call(OUTSIDER, get("/api/v1/projects/{p}/calendar?from=2026-12-01&to=2026-12-31", PROJECT))
                 .andExpect(status().isNotFound());
         verify(notificationService, never()).send(any());
+    }
+
+    long createLabel(String name, String color) throws Exception {
+        String body = call(EDITOR, post("/api/v1/projects/{p}/labels", PROJECT),
+                "{\"name\":\"" + name + "\",\"color\":\"" + color + "\"}")
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return ((Number) JsonPath.read(body, "$.id")).longValue();
+    }
+
+    long insertDocument(String title, boolean deleted) {
+        jdbc.update("""
+                INSERT INTO documents (project_id, title, category, author_id, version, deleted_at, created_at, updated_at)
+                VALUES (?, ?, 'PLAN', 1, 0, ?, NOW(6), NOW(6))
+                """, PROJECT, title, deleted ? java.sql.Timestamp.valueOf("2026-12-01 00:00:00") : null);
+        return jdbc.queryForObject("SELECT MAX(id) FROM documents", Long.class);
+    }
+
+    @Test
+    @DisplayName("라벨: 만들기·이름 중복 409·VIEWER 403, 작업에 붙이고 라벨로 거르기, 라벨만 바꿔도 version 증가")
+    void labels() throws Exception {
+        long bug = createLabel("버그", "#E5484D");
+        long design = createLabel("디자인", "#3e63dd");
+        call(EDITOR, post("/api/v1/projects/{p}/labels", PROJECT), "{\"name\":\"버그\",\"color\":\"#000000\"}")
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("LABEL_DUPLICATE"));
+        call(EDITOR, post("/api/v1/projects/{p}/labels", PROJECT), "{\"name\":\"x\",\"color\":\"red\"}")
+                .andExpect(status().isBadRequest());
+        call(VIEWER, post("/api/v1/projects/{p}/labels", PROJECT), "{\"name\":\"y\",\"color\":\"#000000\"}")
+                .andExpect(status().isForbidden());
+        call(VIEWER, get("/api/v1/projects/{p}/labels", PROJECT))
+                .andExpect(jsonPath("$[*].name", contains("디자인", "버그")))
+                .andExpect(jsonPath("$[1].color").value("#e5484d"));
+
+        long id = createTask(EDITOR, "{\"title\":\"a\",\"labelIds\":[" + bug + "]}");
+        createTask(EDITOR, "{\"title\":\"b\"}");
+        call(EDITOR, post("/api/v1/projects/{p}/tasks", PROJECT), "{\"title\":\"c\",\"labelIds\":[999999]}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.details.field").value("labelIds"));
+
+        call(EDITOR, patch("/api/v1/projects/{p}/tasks/{t}", PROJECT, id),
+                "{\"version\":0,\"labelIds\":[" + bug + "," + design + "]}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(1))
+                .andExpect(jsonPath("$.labels[*].name", contains("디자인", "버그")));
+        call(VIEWER, get("/api/v1/projects/{p}/tasks?labelId=" + design, PROJECT))
+                .andExpect(jsonPath("$[*].title", contains("a")));
+
+        call(EDITOR, delete("/api/v1/projects/{p}/labels/{l}", PROJECT, design)).andExpect(status().isNoContent());
+        call(VIEWER, get("/api/v1/projects/{p}/tasks/{t}", PROJECT, id))
+                .andExpect(jsonPath("$.labels[*].name", contains("버그")));
+    }
+
+    @Test
+    @DisplayName("문서 연결: 같은 프로젝트 문서만, 문서로 작업 거르기, 휴지통 문서는 응답에서 빠짐")
+    void documents() throws Exception {
+        long spec = insertDocument("요구사항 정의서", false);
+        long trashed = insertDocument("지운 문서", true);
+        call(EDITOR, post("/api/v1/projects/{p}/tasks", PROJECT), "{\"title\":\"x\",\"documentIds\":[" + trashed + "]}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.details.field").value("documentIds"));
+
+        long id = createTask(EDITOR, "{\"title\":\"API 개발\",\"documentIds\":[" + spec + "]}");
+        call(VIEWER, get("/api/v1/projects/{p}/tasks/{t}", PROJECT, id))
+                .andExpect(jsonPath("$.documents[0].title").value("요구사항 정의서"));
+        call(VIEWER, get("/api/v1/projects/{p}/tasks?documentId=" + spec, PROJECT))
+                .andExpect(jsonPath("$[*].title", contains("API 개발")));
+
+        jdbc.update("UPDATE documents SET deleted_at = NOW(6) WHERE id = ?", spec);
+        call(VIEWER, get("/api/v1/projects/{p}/tasks/{t}", PROJECT, id))
+                .andExpect(jsonPath("$.documents", hasSize(0)));
     }
 }

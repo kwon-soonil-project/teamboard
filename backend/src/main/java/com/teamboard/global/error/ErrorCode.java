@@ -59,6 +59,8 @@ public enum ErrorCode {
     TASK_NOT_FOUND(HttpStatus.NOT_FOUND, "작업을 찾을 수 없습니다."),
     TASK_CONFLICT(HttpStatus.CONFLICT, "다른 사람이 먼저 작업을 수정했습니다. 최신 내용을 확인해 주세요."),
     MILESTONE_NOT_FOUND(HttpStatus.NOT_FOUND, "마일스톤을 찾을 수 없습니다."),
+    LABEL_NOT_FOUND(HttpStatus.NOT_FOUND, "라벨을 찾을 수 없습니다."),
+    LABEL_DUPLICATE(HttpStatus.CONFLICT, "같은 이름의 라벨이 이미 있습니다."),
     MILESTONE_CONFLICT(HttpStatus.CONFLICT, "다른 사람이 먼저 마일스톤을 수정했습니다."),
 
     // 문서
