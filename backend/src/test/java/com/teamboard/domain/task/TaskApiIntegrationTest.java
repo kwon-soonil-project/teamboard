@@ -42,6 +42,7 @@ import com.teamboard.domain.milestone.MilestoneRepository;
 import com.teamboard.domain.notification.NotificationService;
 import com.teamboard.domain.project.ProjectRole;
 import com.teamboard.domain.project.permission.ProjectAccess;
+import com.teamboard.domain.task.dto.AssigneeSummary;
 import com.teamboard.global.error.ApiException;
 import com.teamboard.global.error.ErrorCode;
 import com.teamboard.global.realtime.ProjectEventPublisher;
@@ -72,6 +73,8 @@ class TaskApiIntegrationTest {
     ProjectEventPublisher eventPublisher;
     @MockitoBean
     NotificationService notificationService;
+    @MockitoBean
+    AssigneeDirectory assigneeDirectory;
 
     final Map<Long, ProjectRole> roles = new HashMap<>();
 
@@ -88,6 +91,12 @@ class TaskApiIntegrationTest {
         when(projectAccess.findRole(anyLong(), anyLong())).thenAnswer(inv -> inv.<Long>getArgument(0) == PROJECT
                 ? Optional.ofNullable(roles.get(inv.<Long>getArgument(1)))
                 : Optional.empty());
+        when(assigneeDirectory.find(any())).thenAnswer(inv -> {
+            Map<Long, AssigneeSummary> m = new java.util.LinkedHashMap<>();
+            inv.<java.util.Collection<Long>>getArgument(0)
+                    .forEach(id -> m.put(id, new AssigneeSummary(id, "사용자" + id, null)));
+            return m;
+        });
         when(projectAccess.require(anyLong(), anyLong(), any())).thenAnswer(inv -> {
             Optional<ProjectRole> role = projectAccess.findRole(inv.getArgument(0), inv.getArgument(1));
             if (role.isEmpty()) {
@@ -126,7 +135,8 @@ class TaskApiIntegrationTest {
                 .andExpect(jsonPath("$.priority").value("MEDIUM"))
                 .andExpect(jsonPath("$.version").value(0))
                 .andExpect(jsonPath("$.createdBy").value((int) EDITOR))
-                .andExpect(jsonPath("$.assigneeIds", contains(1, 2)));
+                .andExpect(jsonPath("$.assigneeIds", contains(1, 2)))
+                .andExpect(jsonPath("$.assignees[*].name", contains("사용자1", "사용자2")));
 
         verify(eventPublisher).publish(eq(PROJECT), eq(ProjectEventTypes.TASK_CREATED), anyLong(), eq(0L),
                 eq(EDITOR), any());
@@ -227,7 +237,8 @@ class TaskApiIntegrationTest {
         createTask(EDITOR, "{\"title\":\"12월 말\",\"dueDate\":\"2026-12-28\",\"assigneeIds\":[1,2]}");
         createTask(EDITOR, "{\"title\":\"날짜 없음\",\"status\":\"DONE\"}");
 
-        call(VIEWER, get("/api/v1/projects/{p}/tasks?assigneeId=1", PROJECT)).andExpect(jsonPath("$", hasSize(2)));
+        call(VIEWER, get("/api/v1/projects/{p}/tasks?assigneeId=1", PROJECT)).andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[1].assignees[*].name", contains("사용자1", "사용자2")));
         call(VIEWER, get("/api/v1/projects/{p}/tasks?status=DONE", PROJECT))
                 .andExpect(jsonPath("$[0].title").value("날짜 없음"));
         call(VIEWER, get("/api/v1/projects/{p}/tasks?from=2026-12-02&to=2026-12-10", PROJECT))

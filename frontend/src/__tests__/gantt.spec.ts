@@ -16,6 +16,7 @@ const task = (over: Partial<Task>): Task => ({
   progress: 0,
   sortOrder: 1,
   assigneeIds: [],
+  assignees: [],
   createdBy: 1,
   version: 0,
   createdAt: '',

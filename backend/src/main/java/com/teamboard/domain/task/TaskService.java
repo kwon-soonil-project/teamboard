@@ -18,6 +18,7 @@ import com.teamboard.domain.notification.NotificationService;
 import com.teamboard.domain.notification.NotificationType;
 import com.teamboard.domain.project.ProjectRole;
 import com.teamboard.domain.project.permission.ProjectAccess;
+import com.teamboard.domain.task.dto.AssigneeSummary;
 import com.teamboard.domain.task.dto.TaskCreateRequest;
 import com.teamboard.domain.task.dto.TaskMoveRequest;
 import com.teamboard.domain.task.dto.TaskResponse;
@@ -46,24 +47,25 @@ public class TaskService {
     private final ProjectAccess projectAccess;
     private final ProjectEventPublisher eventPublisher;
     private final NotificationService notificationService;
+    private final AssigneeDirectory assigneeDirectory;
 
     public List<TaskResponse> list(Long projectId, Long userId, TaskSearchCondition condition) {
         projectAccess.require(projectId, userId, ProjectRole.VIEWER);
-        return taskRepository
+        return toResponses(taskRepository
                 .findAll(TaskSpecs.search(projectId, condition), Sort.by("sortOrder", "id"))
-                .stream().distinct().map(TaskResponse::from).toList();
+                .stream().distinct().toList());
     }
 
     public TaskResponse get(Long projectId, Long userId, Long taskId) {
         projectAccess.require(projectId, userId, ProjectRole.VIEWER);
-        return TaskResponse.from(load(projectId, taskId));
+        return toResponse(load(projectId, taskId));
     }
 
     /** 나에게 배정된 끝나지 않은 작업(내가 아직 멤버인 프로젝트만). */
     public List<TaskResponse> myOpenTasks(Long userId) {
-        return taskRepository.findOpenTasksAssignedTo(userId).stream()
+        return toResponses(taskRepository.findOpenTasksAssignedTo(userId).stream()
                 .filter(t -> projectAccess.findRole(t.getProjectId(), userId).isPresent())
-                .map(TaskResponse::from).toList();
+                .toList());
     }
 
     @Transactional
@@ -100,7 +102,7 @@ public class TaskService {
         }
         taskRepository.saveAndFlush(task);
 
-        TaskResponse res = TaskResponse.from(task);
+        TaskResponse res = toResponse(task);
         eventPublisher.publish(projectId, ProjectEventTypes.TASK_CREATED, task.getId(), task.getVersion(), userId, res);
         notifyAssigned(task, added, userId);
         return res;
@@ -148,7 +150,7 @@ public class TaskService {
         }
         flush(task);
 
-        TaskResponse res = TaskResponse.from(task);
+        TaskResponse res = toResponse(task);
         eventPublisher.publish(projectId, ProjectEventTypes.TASK_UPDATED, task.getId(), task.getVersion(), userId, res);
         notifyAssigned(task, added, userId);
         return res;
@@ -165,7 +167,7 @@ public class TaskService {
         }
         flush(task);
 
-        TaskResponse res = TaskResponse.from(task);
+        TaskResponse res = toResponse(task);
         eventPublisher.publish(projectId, ProjectEventTypes.TASK_MOVED, task.getId(), task.getVersion(), userId, res);
         return res;
     }
@@ -190,6 +192,18 @@ public class TaskService {
                 Map.of("deletedIds", deletedIds));
     }
 
+    private TaskResponse toResponse(Task task) {
+        return TaskResponse.from(task, assigneeDirectory.find(task.assigneeIds()));
+    }
+
+    /** 담당자 이름을 한 번에 조회해 채웁니다. */
+    private List<TaskResponse> toResponses(List<Task> tasks) {
+        Set<Long> userIds = new LinkedHashSet<>();
+        tasks.forEach(t -> userIds.addAll(t.assigneeIds()));
+        var directory = userIds.isEmpty() ? Map.<Long, AssigneeSummary>of() : assigneeDirectory.find(userIds);
+        return tasks.stream().map(t -> TaskResponse.from(t, directory)).toList();
+    }
+
     private Task load(Long projectId, Long taskId) {
         return taskRepository.findByIdAndProjectId(taskId, projectId)
                 .orElseThrow(() -> new ApiException(ErrorCode.TASK_NOT_FOUND, "작업을 찾을 수 없습니다."));
@@ -211,7 +225,7 @@ public class TaskService {
 
     private ApiException conflict(Task current) {
         return new ApiException(ErrorCode.TASK_CONFLICT, "다른 사람이 먼저 작업을 수정했습니다. 최신 내용을 확인해 주세요.",
-                Map.of("current", TaskResponse.from(current)));
+                Map.of("current", toResponse(current)));
     }
 
     private void checkMilestone(Long projectId, Long milestoneId) {

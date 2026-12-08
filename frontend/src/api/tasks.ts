@@ -9,6 +9,13 @@ export type TaskStatus = 'TODO' | 'IN_PROGRESS' | 'REVIEW' | 'DONE'
 export type TaskPriority = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT'
 export type MilestoneStatus = 'OPEN' | 'CLOSED'
 
+/** 작업 카드에 바로 보여 줄 담당자. name은 로그인 기능이 합쳐지기 전에는 null일 수 있습니다. */
+export interface Assignee {
+  userId: number
+  name: string | null
+  profileImageUrl: string | null
+}
+
 export interface Task {
   id: number
   projectId: number
@@ -23,6 +30,7 @@ export interface Task {
   progress: number
   sortOrder: number
   assigneeIds: number[]
+  assignees: Assignee[]
   createdBy: number
   version: number
   createdAt: string

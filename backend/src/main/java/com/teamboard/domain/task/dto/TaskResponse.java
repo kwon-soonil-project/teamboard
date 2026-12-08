@@ -3,6 +3,7 @@ package com.teamboard.domain.task.dto;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 import com.teamboard.domain.task.Task;
 import com.teamboard.domain.task.TaskPriority;
@@ -22,15 +23,21 @@ public record TaskResponse(
         int progress,
         double sortOrder,
         List<Long> assigneeIds,
+        List<AssigneeSummary> assignees,
         Long createdBy,
         Long version,
         Instant createdAt,
         Instant updatedAt) {
 
-    public static TaskResponse from(Task t) {
+    /** directory에 없는 담당자는 이름 없이 id만 담습니다. */
+    public static TaskResponse from(Task t, Map<Long, AssigneeSummary> directory) {
+        List<Long> ids = List.copyOf(t.assigneeIds());
+        List<AssigneeSummary> assignees = ids.stream()
+                .map(id -> directory.getOrDefault(id, new AssigneeSummary(id, null, null)))
+                .toList();
         return new TaskResponse(t.getId(), t.getProjectId(), t.getMilestoneId(), t.getParentId(), t.getTitle(),
                 t.getDescription(), t.getStatus(), t.getPriority(), t.getStartDate(), t.getDueDate(),
-                t.getProgress(), t.getSortOrder(), List.copyOf(t.assigneeIds()), t.getCreatedBy(), t.getVersion(),
+                t.getProgress(), t.getSortOrder(), ids, assignees, t.getCreatedBy(), t.getVersion(),
                 t.getCreatedAt(), t.getUpdatedAt());
     }
 }

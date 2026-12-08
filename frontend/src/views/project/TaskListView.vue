@@ -153,8 +153,17 @@ onMounted(load)
       <el-table-column label="진행률" width="80">
         <template #default="{ row }">{{ row.progress }}%</template>
       </el-table-column>
-      <el-table-column label="담당자" width="100">
-        <template #default="{ row }">{{ row.assigneeIds.length }}명</template>
+      <el-table-column label="담당자" width="180">
+        <template #default="{ row }">
+          <el-tag
+            v-for="a in (row as Task).assignees"
+            :key="a.userId"
+            size="small"
+            class="tasks__assignee"
+          >
+            {{ a.name ?? `#${a.userId}` }}
+          </el-tag>
+        </template>
       </el-table-column>
       <el-table-column width="80">
         <template #default="{ row }">
@@ -196,6 +205,9 @@ onMounted(load)
   align-items: center;
   gap: 12px;
   margin-bottom: 12px;
+}
+.tasks__assignee {
+  margin: 0 4px 2px 0;
 }
 .tasks__toolbar h2 {
   margin: 0 auto 0 0;
