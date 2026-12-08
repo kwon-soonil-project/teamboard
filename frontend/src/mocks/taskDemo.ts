@@ -51,6 +51,7 @@ export function demoTaskData(projectId: number) {
     email: null,
     role: 'EDITOR',
     addedAt: '',
+    accountType: 'HUMAN',
   }))
   return { tasks: demoTasks, milestones: demoMilestones, members: demoMembers }
 }

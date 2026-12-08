@@ -131,13 +131,14 @@ describe('teamboard-mcp', () => {
 
   it('409 는 오류 결과와 다시 시도 안내로 돌려준다', async () => {
     route('PUT', '/projects/3/documents/9/markdown', {
-      status: 409, body: { code: 'DOCUMENT_CHANGED', message: '다른 사람이 먼저 고쳤습니다.', details: { revision: 12 } },
+      status: 409, body: { code: 'DOCUMENT_CHANGED', message: '다른 사람이 먼저 고쳤습니다.', details: { revision: 'b2c3', markdown: '# 최신' } },
     })
-    const r = await call('update_document', { projectId: 3, documentId: 9, markdown: '# 새 내용', baseRevision: 11 })
+    const r = await call('update_document', { projectId: 3, documentId: 9, markdown: '# 새 내용', baseRevision: 'a1b2' })
     assert.equal(r.isError, true)
     assert.equal(r.data.status, 409)
     assert.equal(r.data.code, 'DOCUMENT_CHANGED')
-    assert.deepEqual(r.data.details, { revision: 12 })
+    assert.deepEqual(r.data.details, { revision: 'b2c3', markdown: '# 최신' })
+    assert.deepEqual(calls[0]!.body, { markdown: '# 새 내용', baseRevision: 'a1b2' })
     assert.match(r.data.hint, /다시 읽고/)
   })
 

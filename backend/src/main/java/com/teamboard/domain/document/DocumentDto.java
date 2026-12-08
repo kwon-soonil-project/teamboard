@@ -57,7 +57,9 @@ public final class DocumentDto {
             @NotBlank @Size(max = Document.MAX_TITLE_LENGTH) String title,
             @NotNull DocumentCategory category,
             Long parentId,
-            Long templateId) {
+            Long templateId,
+            /** 첫 본문(Markdown). 주면 템플릿보다 우선합니다. AI 에이전트가 내용을 채워 만들 때 씁니다. */
+            @Size(max = 2_000_000) String markdown) {
     }
 
     /** 제목·카테고리 수정. 바꾸지 않는 값은 null. version 은 필수(다른 사람이 먼저 고쳤으면 409). */

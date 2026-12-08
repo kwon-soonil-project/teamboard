@@ -3,7 +3,6 @@
 AI 에이전트(Claude 등)가 TeamBoard 를 팀원처럼 쓰게 해 주는 MCP 서버입니다.
 TeamBoard REST API(`/api/v1`)를 에이전트 API 키로 부르고, 작업·일정·회의·문서를 도구로 내놓습니다.
 
-> 문서 도구(read/update/append)가 쓰는 마크다운 API(`/documents/{id}/markdown`)는 문서 PR(#8)이 합쳐진 뒤 붙습니다.
 > 설계: https://claude.ai/artifact/MgzA3GJrcaoUZApBYqdm1d
 
 ## 준비
@@ -48,6 +47,7 @@ claude mcp add teamboard \
 
 - 권한은 서버가 판단합니다. VIEWER 키로 쓰기 도구를 부르면 403 과 안내가 돌아옵니다.
 - `version`(낙관적 잠금)이 필요한 수정은 안 주면 최신 값을 먼저 읽어 채웁니다. 409 가 나면 다시 읽고 시도하라고 안내합니다.
+- 문서는 `read_document` 가 돌려준 `revision` 을 `update_document` 의 `baseRevision` 으로 넘깁니다. 그 사이 누가 고쳤으면 409 와 최신 내용이 옵니다. 고친 내용은 편집 중인 사람 화면에도 바로 반영되고 버전 기록이 남습니다.
 - 회의 시각은 시간대 없는 `YYYY-MM-DDTHH:mm:ss`(서버 시간 기준)입니다.
 - 원격 HTTP(Streamable HTTP) 방식은 배포 환경이 정해진 뒤 붙입니다.
 

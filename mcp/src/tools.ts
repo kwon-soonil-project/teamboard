@@ -31,7 +31,7 @@ interface Milestone { id: number; name: string; dueDate: string | null; progress
 interface Team { id: number; name: string }
 interface Project { id: number; teamId: number; name: string; myRole: string }
 interface MeetingOccurrence { cancelled: boolean }
-interface DocMarkdown { revision: number; markdown: string }
+interface DocMarkdown { revision: string; markdown: string }
 
 const READ = { readOnlyHint: true, openWorldHint: false } as const
 const WRITE = { readOnlyHint: false, destructiveHint: false, openWorldHint: false } as const
@@ -330,7 +330,7 @@ export function registerTools(server: McpServer, api: TeamBoardClient): void {
     description: '문서 내용을 마크다운 전체로 바꿉니다. read_document 에서 받은 revision 을 baseRevision 으로 주세요. '
       + '그 뒤 다른 사람이 고쳤으면 실패하니 다시 읽고 합쳐서 시도하세요. 편집 중인 사람 화면에도 바로 반영됩니다. '
       + '끝에 내용을 덧붙이기만 할 때는 append_to_document 가 안전합니다.',
-    inputSchema: { projectId: id, documentId: id, markdown: z.string(), baseRevision: z.number().int() },
+    inputSchema: { projectId: id, documentId: id, markdown: z.string(), baseRevision: z.string().min(1) },
     annotations: { ...WRITE, destructiveHint: true },
   }, run(({ projectId, documentId, markdown, baseRevision }) =>
     api.put<DocMarkdown>(`${p(projectId)}/documents/${documentId}/markdown`, { markdown, baseRevision })))

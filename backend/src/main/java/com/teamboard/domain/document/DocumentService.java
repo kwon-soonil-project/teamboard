@@ -50,6 +50,9 @@ public class DocumentService {
             DocumentTemplate template = templateService.getUsable(projectId, req.templateId());
             content = template.getContent();
         }
+        if (req.markdown() != null) {
+            content = req.markdown();
+        }
         int sortOrder = documentRepository.findMaxSortOrder(projectId, req.parentId()) + 1;
         Document doc = documentRepository.save(new Document(projectId, req.parentId(), req.title().trim(),
                 req.category(), sortOrder, content, userId));
