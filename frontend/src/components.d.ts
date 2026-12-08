@@ -58,6 +58,7 @@ declare module 'vue' {
     ElTooltip: typeof import('element-plus/es')['ElTooltip']
     LabelManager: typeof import('./components/tasks/LabelManager.vue')['default']
     LinkedTasks: typeof import('./components/tasks/LinkedTasks.vue')['default']
+    NotificationPermissionPrompt: typeof import('./components/realtime/NotificationPermissionPrompt.vue')['default']
     PageHeader: typeof import('./components/common/PageHeader.vue')['default']
     PagePlaceholder: typeof import('./components/common/PagePlaceholder.vue')['default']
     ProjectPresence: typeof import('./components/realtime/ProjectPresence.vue')['default']
@@ -66,6 +67,7 @@ declare module 'vue' {
     RouterView: typeof import('vue-router')['RouterView']
     TaskDetailDrawer: typeof import('./components/tasks/TaskDetailDrawer.vue')['default']
     TeamAgentsCard: typeof import('./components/team/TeamAgentsCard.vue')['default']
+    TeamDocumentCategoriesCard: typeof import('./components/team/TeamDocumentCategoriesCard.vue')['default']
   }
   export interface GlobalDirectives {
     vLoading: typeof import('element-plus/es')['ElLoadingDirective']

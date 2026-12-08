@@ -182,6 +182,7 @@ public class TaskService {
         eventPublisher.publish(projectId, ProjectEventTypes.TASK_UPDATED, task.getId(), task.getVersion(), userId, res);
         recordStatusOr(task, beforeStatus, userId, ActivityAction.TASK_UPDATED);
         notifyAssigned(task, added, userId);
+        notifyStatusChanged(task, beforeStatus, userId, added);
         return res;
     }
 
@@ -200,6 +201,7 @@ public class TaskService {
         TaskResponse res = toResponse(task);
         eventPublisher.publish(projectId, ProjectEventTypes.TASK_MOVED, task.getId(), task.getVersion(), userId, res);
         recordStatusOr(task, beforeStatus, userId, null); // 같은 칸 안 순서 바꾸기는 기록하지 않습니다
+        notifyStatusChanged(task, beforeStatus, userId, Set.of());
         return res;
     }
 
@@ -330,6 +332,26 @@ public class TaskService {
         }
         notificationService.send(new NotificationRequest(added, NotificationType.TASK_ASSIGNED, task.getProjectId(),
                 "TASK", task.getId(), "'" + task.getTitle() + "' 작업의 담당자가 되었습니다.", actorId));
+    }
+
+    private static final Map<TaskStatus, String> STATUS_LABEL = Map.of(TaskStatus.TODO, "'할 일'로",
+            TaskStatus.IN_PROGRESS, "'진행 중'으로", TaskStatus.REVIEW, "'검토'로", TaskStatus.DONE, "'완료'로");
+
+    /** 내가 담당한 작업의 상태를 다른 사람이 바꾸면 알립니다. (방금 담당자가 된 사람은 배정 알림만) */
+    private void notifyStatusChanged(Task task, TaskStatus beforeStatus, Long actorId, Set<Long> justAssigned) {
+        if (task.getStatus() == beforeStatus) {
+            return;
+        }
+        Set<Long> recipients = new LinkedHashSet<>(task.assigneeIds());
+        recipients.removeAll(justAssigned);
+        recipients.remove(actorId);
+        if (recipients.isEmpty()) {
+            return;
+        }
+        notificationService.send(new NotificationRequest(recipients, NotificationType.TASK_STATUS_CHANGED,
+                task.getProjectId(), "TASK", task.getId(),
+                "'%s' 작업 상태가 %s 바뀌었습니다.".formatted(task.getTitle(), STATUS_LABEL.get(task.getStatus())),
+                actorId));
     }
 
     private static ApiException invalid(String field, String message) {

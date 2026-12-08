@@ -2,8 +2,6 @@ package com.teamboard.domain.document.template;
 
 import java.time.LocalDateTime;
 
-import com.teamboard.domain.document.DocumentCategory;
-
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -17,7 +15,7 @@ public final class DocumentTemplateDto {
             Long id,
             String name,
             String description,
-            DocumentCategory category,
+            String category,
             String content,
             boolean builtIn,
             Long createdBy,
@@ -33,7 +31,7 @@ public final class DocumentTemplateDto {
     public record CreateRequest(
             @NotBlank @Size(max = 100) String name,
             @Size(max = 300) String description,
-            @NotNull DocumentCategory category,
+            @NotBlank @Size(max = 20) String category,
             String content,
             Long sourceDocumentId) {
     }

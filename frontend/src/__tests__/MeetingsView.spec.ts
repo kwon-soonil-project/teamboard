@@ -28,10 +28,17 @@ vi.mock('@/api/meetings', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/meetings')>()),
   listMeetings,
 }))
-vi.mock('@/api/projects', () => ({ projectsApi: { members: vi.fn<() => Promise<unknown[]>>().mockResolvedValue([]) } }))
-vi.mock('@/api/documents', () => ({ documentApi: { list: vi.fn<() => Promise<unknown[]>>().mockResolvedValue([]) } }))
+vi.mock('@/api/projects', () => ({
+  projectsApi: { members: vi.fn<() => Promise<unknown[]>>().mockResolvedValue([]) },
+}))
+vi.mock('@/api/documents', () => ({
+  documentApi: { list: vi.fn<() => Promise<unknown[]>>().mockResolvedValue([]) },
+}))
 vi.mock('@/api/http', () => ({ errorMessage: (_e: unknown, fallback: string) => fallback }))
-vi.mock('vue-router', () => ({ useRoute: () => ({ params: { projectId: '7' } }) }))
+vi.mock('vue-router', () => ({
+  useRoute: () => ({ params: { projectId: '7' }, query: {} }),
+  useRouter: () => ({ replace: vi.fn<() => void>() }),
+}))
 
 import MeetingsView from '@/views/meetings/MeetingsView.vue'
 

@@ -29,6 +29,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import com.teamboard.TestcontainersConfig;
 import com.teamboard.domain.notification.reminder.MeetingReminderService;
+import com.teamboard.domain.notification.reminder.TaskDueReminderService;
 import com.teamboard.domain.notification.reminder.MeetingReminderSource;
 import com.teamboard.domain.notification.reminder.UpcomingMeeting;
 
@@ -68,6 +69,9 @@ class NotificationApiTest {
 
     @Autowired
     MeetingReminderService reminders;
+
+    @Autowired
+    TaskDueReminderService taskDue;
 
     @Autowired
     NotificationRepository repository;
@@ -139,5 +143,57 @@ class NotificationApiTest {
         assertThat(all).hasSize(3).allMatch(n -> n.getType() == NotificationType.MEETING_REMINDER);
         assertThat(all).extracting(Notification::getMessage)
                 .contains("주간 회의가 30분 뒤(14:30)에 시작합니다.", "회고 회의가 10분 뒤(14:10)에 시작합니다.");
+    }
+
+    @Test
+    @DisplayName("작업 마감 하루 전 알림: 내일 마감인 끝나지 않은 작업의 담당자에게 한 번만")
+    void taskDueSoon() {
+        for (long id = 1; id <= 2; id++) {
+            jdbc.update("""
+                    INSERT IGNORE INTO users (id, email, name, status, created_at, updated_at)
+                    VALUES (?, ?, ?, 'ACTIVE', NOW(6), NOW(6))
+                    """, id, "due" + id + "@test.local", "사용자" + id);
+        }
+        jdbc.update("""
+                INSERT IGNORE INTO teams (id, name, owner_id, created_at, updated_at)
+                VALUES (77, '알림 팀', 1, NOW(6), NOW(6))
+                """);
+        jdbc.update("""
+                INSERT IGNORE INTO projects (id, team_id, name, status, created_by, created_at, updated_at)
+                VALUES (77, 77, '알림 프로젝트', 'IN_PROGRESS', 1, NOW(6), NOW(6))
+                """);
+        jdbc.update("delete from task_due_reminder_logs");
+        jdbc.update("delete from tasks where project_id = 77");
+        long due = insertTask("기획서", "2026-12-09", "TODO", 1L, 2L);
+        insertTask("이미 끝남", "2026-12-09", "DONE", 1L);
+        insertTask("모레 마감", "2026-12-10", "TODO", 1L);
+        insertTask("담당자 없음", "2026-12-09", "TODO");
+
+        assertThat(taskDue.sendDueTomorrow()).isEqualTo(1);
+        assertThat(taskDue.sendDueTomorrow()).isZero();
+
+        List<Notification> all = repository.findAll();
+        assertThat(all).hasSize(2).allSatisfy(n -> {
+            assertThat(n.getType()).isEqualTo(NotificationType.DUE_SOON);
+            assertThat(n.getTargetId()).isEqualTo(due);
+            assertThat(n.getMessage()).isEqualTo("'기획서' 작업 마감이 내일(12/9)입니다.");
+        });
+        assertThat(NotificationResponse.from(all.getFirst()).link()).isEqualTo("/projects/77/tasks?taskId=" + due);
+    }
+
+    private long insertTask(String title, String dueDate, String status, Long... assignees) {
+        jdbc.update("""
+                INSERT INTO tasks (project_id, title, status, priority, due_date, progress, sort_order, created_by,
+                                   version, created_at, updated_at)
+                VALUES (77, ?, ?, 'MEDIUM', ?, 0, 0, 1, 0, NOW(6), NOW(6))
+                """, title, status, dueDate);
+        long id = jdbc.queryForObject("select max(id) from tasks", Long.class);
+        for (Long userId : assignees) {
+            jdbc.update("""
+                    INSERT INTO task_assignees (task_id, user_id, assigned_at, created_at, updated_at)
+                    VALUES (?, ?, NOW(6), NOW(6), NOW(6))
+                    """, id, userId);
+        }
+        return id;
     }
 }

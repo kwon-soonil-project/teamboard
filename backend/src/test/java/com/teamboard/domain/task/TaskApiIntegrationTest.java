@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -41,6 +42,7 @@ import com.jayway.jsonpath.JsonPath;
 import com.teamboard.TestcontainersConfig;
 import com.teamboard.domain.milestone.MilestoneRepository;
 import com.teamboard.domain.notification.NotificationService;
+import com.teamboard.domain.notification.NotificationType;
 import com.teamboard.domain.project.ProjectRole;
 import com.teamboard.domain.project.permission.ProjectAccess;
 import com.teamboard.global.error.ApiException;
@@ -222,6 +224,24 @@ class TaskApiIntegrationTest {
                 .andExpect(jsonPath("$.sortOrder").value(1.5));
         verify(eventPublisher).publish(eq(PROJECT), eq(ProjectEventTypes.TASK_MOVED), eq(id), eq(1L), eq(EDITOR),
                 any());
+    }
+
+    @Test
+    @DisplayName("담당한 작업의 상태를 다른 사람이 바꾸면 담당자에게 알린다 (바꾼 본인 제외)")
+    void statusChangeNotifiesAssignees() throws Exception {
+        long id = createTask(EDITOR, "{\"title\":\"보고서\",\"assigneeIds\":[1,3]}");
+        clearInvocations(notificationService);
+
+        call(MANAGER, patch("/api/v1/projects/{p}/tasks/{t}/status", PROJECT, id),
+                "{\"version\":0,\"status\":\"IN_PROGRESS\"}").andExpect(status().isOk());
+        verify(notificationService).send(argThat(r -> r.type() == NotificationType.TASK_STATUS_CHANGED
+                && r.recipientIds().equals(java.util.Set.of(3L)) && r.actorId() == MANAGER
+                && r.message().equals("'보고서' 작업 상태가 '진행 중'으로 바뀌었습니다.")));
+
+        clearInvocations(notificationService);
+        call(MANAGER, patch("/api/v1/projects/{p}/tasks/{t}/status", PROJECT, id),
+                "{\"version\":1,\"status\":\"IN_PROGRESS\",\"sortOrder\":3}").andExpect(status().isOk());
+        verify(notificationService, never()).send(any()); // 같은 칸 안 이동은 알리지 않음
     }
 
     @Test

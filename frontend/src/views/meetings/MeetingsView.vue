@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import {
   RESPONSE_LABEL,
@@ -21,6 +21,7 @@ import MeetingDetailDrawer from './MeetingDetailDrawer.vue'
  * 캘린더 화면·디자인은 사용자와 함께 다듬습니다.
  */
 const route = useRoute()
+const router = useRouter()
 const projectId = computed(() => Number(route.params.projectId))
 
 const month = ref(new Date().toISOString().slice(0, 7)) // 'YYYY-MM'
@@ -67,8 +68,45 @@ function openEdit(payload: { detail: MeetingDetail; scope?: EditScope; occurrenc
   formOpen.value = true
 }
 
+// ── 알림의 ?meetingId= 로 들어오면 그 회의의 다가오는 회차를 바로 엽니다.
+function localNow(): string {
+  const d = new Date()
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 19)
+}
+
+async function openFromQuery() {
+  const meetingId = Number(route.query.meetingId)
+  if (!Number.isFinite(meetingId) || meetingId <= 0) return
+  const now = localNow()
+  const pick = (list: MeetingOccurrence[]) => {
+    const mine = list.filter((m) => m.meetingId === meetingId && !m.cancelled)
+    return mine.find((m) => m.endAt >= now) ?? mine[mine.length - 1]
+  }
+  let target = pick(items.value)
+  if (!target) {
+    const until = new Date(Date.now() + 90 * 86_400_000).toISOString().slice(0, 19)
+    target = pick(await listMeetings(projectId.value, now, until).catch(() => []))
+  }
+  if (target) openDetail(target)
+}
+
+watch(drawerOpen, (open) => {
+  if (!open && route.query.meetingId) {
+    const query = { ...route.query }
+    delete query.meetingId
+    void router.replace({ query })
+  }
+})
+
 watch([month, projectId], load)
-onMounted(load)
+watch(
+  () => route.query.meetingId,
+  () => void openFromQuery(),
+)
+onMounted(async () => {
+  await load()
+  await openFromQuery()
+})
 </script>
 
 <template>

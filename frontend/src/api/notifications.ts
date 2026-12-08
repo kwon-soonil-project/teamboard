@@ -2,6 +2,7 @@ import { http } from './http'
 
 export type NotificationType =
   | 'TASK_ASSIGNED'
+  | 'TASK_STATUS_CHANGED'
   | 'DUE_SOON'
   | 'MEETING_INVITED'
   | 'MEETING_UPDATED'
@@ -23,6 +24,8 @@ export interface AppNotification {
   message: string
   read: boolean
   createdAt: string
+  /** 눌렀을 때 열 화면 경로 (서버가 정함) */
+  link: string
 }
 
 export interface Page<T> {
@@ -51,4 +54,23 @@ export async function markNotificationRead(id: number) {
 
 export async function markAllNotificationsRead() {
   await http.post('/api/v1/notifications/read-all')
+}
+
+export interface PushPublicKey {
+  enabled: boolean
+  publicKey: string | null
+}
+
+export async function fetchPushPublicKey() {
+  const { data } = await http.get<PushPublicKey>('/api/v1/push-subscriptions/public-key')
+  return data
+}
+
+/** 브라우저 PushSubscription.toJSON() 결과를 그대로 보냅니다. */
+export async function savePushSubscription(subscription: PushSubscriptionJSON) {
+  await http.post('/api/v1/push-subscriptions', subscription)
+}
+
+export async function deletePushSubscription(endpoint: string) {
+  await http.delete('/api/v1/push-subscriptions', { data: { endpoint } })
 }

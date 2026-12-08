@@ -3,6 +3,7 @@ import { computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import AppHeader from '@/components/layout/AppHeader.vue'
 import ProjectPresence from '@/components/realtime/ProjectPresence.vue'
+import NotificationPermissionPrompt from '@/components/realtime/NotificationPermissionPrompt.vue'
 import { useWorkspaceStore } from '@/stores/workspace'
 
 /**
@@ -34,6 +35,7 @@ watch(
         <ProjectPresence :project-id="projectId" />
       </template>
     </AppHeader>
+    <NotificationPermissionPrompt />
     <div class="app-layout__body">
       <slot />
     </div>

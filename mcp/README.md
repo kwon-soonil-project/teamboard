@@ -42,7 +42,7 @@ claude mcp add teamboard \
 | 작업 | list_tasks, list_my_tasks, get_task, create_task, update_task, move_task, assign_task |
 | 일정 | list_milestones, list_calendar |
 | 회의 | list_meetings, get_meeting, create_meeting, respond_meeting, link_meeting_minutes |
-| 문서 | list_documents, read_document, create_document, update_document, append_to_document |
+| 문서 | list_document_categories, list_documents, read_document, create_document, update_document, append_to_document |
 | 댓글 | list_comments, add_comment |
 | 알림 | list_notifications |
 
