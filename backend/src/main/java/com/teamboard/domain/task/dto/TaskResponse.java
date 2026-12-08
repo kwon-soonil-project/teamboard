@@ -1,7 +1,7 @@
 package com.teamboard.domain.task.dto;
 
-import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
@@ -26,8 +26,8 @@ public record TaskResponse(
         List<AssigneeSummary> assignees,
         Long createdBy,
         Long version,
-        Instant createdAt,
-        Instant updatedAt) {
+        LocalDateTime createdAt,
+        LocalDateTime updatedAt) {
 
     /** directory에 없는 담당자는 이름 없이 id만 담습니다. */
     public static TaskResponse from(Task t, Map<Long, AssigneeSummary> directory) {

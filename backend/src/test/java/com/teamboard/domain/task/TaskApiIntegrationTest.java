@@ -31,6 +31,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -42,7 +43,6 @@ import com.teamboard.domain.milestone.MilestoneRepository;
 import com.teamboard.domain.notification.NotificationService;
 import com.teamboard.domain.project.ProjectRole;
 import com.teamboard.domain.project.permission.ProjectAccess;
-import com.teamboard.domain.task.dto.AssigneeSummary;
 import com.teamboard.global.error.ApiException;
 import com.teamboard.global.error.ErrorCode;
 import com.teamboard.global.realtime.ProjectEventPublisher;
@@ -73,13 +73,20 @@ class TaskApiIntegrationTest {
     ProjectEventPublisher eventPublisher;
     @MockitoBean
     NotificationService notificationService;
-    @MockitoBean
-    AssigneeDirectory assigneeDirectory;
+    @Autowired
+    JdbcTemplate jdbc;
 
     final Map<Long, ProjectRole> roles = new HashMap<>();
 
     @BeforeEach
     void setUp() {
+        // 담당자·작성자 FK와 이름 표시를 위해 고정 id 사용자 1~4를 둡니다.
+        for (long id = 1; id <= 4; id++) {
+            jdbc.update("""
+                    INSERT IGNORE INTO users (id, email, name, status, created_at, updated_at)
+                    VALUES (?, ?, ?, 'ACTIVE', NOW(6), NOW(6))
+                    """, id, "user" + id + "@test.local", "사용자" + id);
+        }
         taskRepository.deleteAll();
         milestoneRepository.deleteAll();
         roles.clear();
@@ -91,12 +98,6 @@ class TaskApiIntegrationTest {
         when(projectAccess.findRole(anyLong(), anyLong())).thenAnswer(inv -> inv.<Long>getArgument(0) == PROJECT
                 ? Optional.ofNullable(roles.get(inv.<Long>getArgument(1)))
                 : Optional.empty());
-        when(assigneeDirectory.find(any())).thenAnswer(inv -> {
-            Map<Long, AssigneeSummary> m = new java.util.LinkedHashMap<>();
-            inv.<java.util.Collection<Long>>getArgument(0)
-                    .forEach(id -> m.put(id, new AssigneeSummary(id, "사용자" + id, null)));
-            return m;
-        });
         when(projectAccess.require(anyLong(), anyLong(), any())).thenAnswer(inv -> {
             Optional<ProjectRole> role = projectAccess.findRole(inv.getArgument(0), inv.getArgument(1));
             if (role.isEmpty()) {

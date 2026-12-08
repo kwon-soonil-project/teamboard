@@ -1,7 +1,7 @@
 package com.teamboard.domain.milestone.dto;
 
-import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 import com.teamboard.domain.milestone.Milestone;
 import com.teamboard.domain.milestone.MilestoneStatus;
@@ -19,8 +19,8 @@ public record MilestoneResponse(
         int progress,
         Long createdBy,
         Long version,
-        Instant createdAt,
-        Instant updatedAt) {
+        LocalDateTime createdAt,
+        LocalDateTime updatedAt) {
 
     public static MilestoneResponse of(Milestone m, long total, long done) {
         int progress = total == 0 ? 0 : (int) Math.round(done * 100.0 / total);

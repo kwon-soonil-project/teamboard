@@ -2,13 +2,21 @@ package com.teamboard.global.error;
 
 import java.util.Map;
 
+import lombok.Getter;
+
 /**
- * 공통 API 예외. 응답은 {code, message, details}. [임시] 로그인 PR의 파일로 바뀝니다.
+ * 서비스에서 던지는 예외. GlobalExceptionHandler 가 {@code {code, message, details}} 형식으로 바꿔 응답합니다.
+ * <pre>throw new ApiException(ErrorCode.NOT_FOUND);</pre>
  */
+@Getter
 public class ApiException extends RuntimeException {
 
     private final ErrorCode errorCode;
-    private final Map<String, Object> details;
+    private final transient Map<String, Object> details;
+
+    public ApiException(ErrorCode errorCode) {
+        this(errorCode, errorCode.getMessage(), null);
+    }
 
     public ApiException(ErrorCode errorCode, String message) {
         this(errorCode, message, null);
@@ -18,13 +26,5 @@ public class ApiException extends RuntimeException {
         super(message);
         this.errorCode = errorCode;
         this.details = details;
-    }
-
-    public ErrorCode getErrorCode() {
-        return errorCode;
-    }
-
-    public Map<String, Object> getDetails() {
-        return details;
     }
 }

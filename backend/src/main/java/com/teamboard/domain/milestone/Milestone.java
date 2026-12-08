@@ -1,10 +1,6 @@
 package com.teamboard.domain.milestone;
 
-import java.time.Instant;
 import java.time.LocalDate;
-
-import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.UpdateTimestamp;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -15,6 +11,8 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
+import com.teamboard.global.entity.BaseTimeEntity;
+
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -24,7 +22,7 @@ import lombok.NoArgsConstructor;
 @Table(name = "milestones")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class Milestone {
+public class Milestone extends BaseTimeEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -50,14 +48,6 @@ public class Milestone {
 
     @Version
     private Long version;
-
-    @CreationTimestamp
-    @Column(nullable = false, updatable = false)
-    private Instant createdAt;
-
-    @UpdateTimestamp
-    @Column(nullable = false)
-    private Instant updatedAt;
 
     public Milestone(Long projectId, String name, String description, LocalDate dueDate, Long createdBy) {
         this.projectId = projectId;
