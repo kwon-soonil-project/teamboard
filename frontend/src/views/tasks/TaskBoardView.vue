@@ -479,6 +479,7 @@ async function create() {
       :tasks="tasks"
       :milestones="milestones"
       :labels="labels"
+      :members="members"
       :can-edit="canEdit"
       :demo="demo"
       @close="openDetail(null)"

@@ -80,7 +80,7 @@ describe('teamboard-mcp', () => {
     const { tools } = await client.listTools()
     const names = tools.map((t) => t.name)
     for (const n of ['whoami', 'list_projects', 'get_project_overview', 'list_tasks', 'move_task', 'create_meeting',
-      'read_document', 'update_document', 'append_to_document', 'list_comments', 'add_comment', 'list_notifications']) {
+      'read_document', 'update_document', 'append_to_document', 'list_comments', 'add_comment', 'list_activities', 'list_notifications']) {
       assert.ok(names.includes(n), n)
     }
     assert.equal(tools.find((t) => t.name === 'list_tasks')!.annotations?.readOnlyHint, true)
@@ -118,6 +118,16 @@ describe('teamboard-mcp', () => {
     route('GET', '/projects/3/comments', { body: [] })
     await call('list_comments', { projectId: 3, targetType: 'DOCUMENT', targetId: 4 })
     assert.deepEqual(calls.at(-1)!.query, { targetType: 'DOCUMENT', targetId: '4' })
+  })
+
+  it('list_activities 는 프로젝트가 있으면 프로젝트 활동을, 없으면 내 전체 활동을 부른다', async () => {
+    route('GET', '/projects/3/activities', { body: { items: [], nextCursor: null } })
+    route('GET', '/activities', { body: { items: [], nextCursor: null } })
+    await call('list_activities', { projectId: 3, targetType: 'TASK', targetId: 5, before: 40 })
+    assert.deepEqual(calls.at(-1)!.query, { before: '40', targetType: 'TASK', targetId: '5' })
+    await call('list_activities', { size: 10 })
+    assert.equal(calls.at(-1)!.path, '/activities')
+    assert.deepEqual(calls.at(-1)!.query, { size: '10' })
   })
 
   it('move_task 는 version 이 없으면 먼저 읽고 status 로 PATCH 한다', async () => {

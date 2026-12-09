@@ -9,6 +9,8 @@ interface ImportMetaEnv {
   readonly VITE_WS_URL?: string
   /** 'true' 면 개발 서버에서 로그인 확인을 건너뜁니다. (백엔드 없이 화면 다듬기용) */
   readonly VITE_DEV_SKIP_AUTH?: string
+  /** 켜 둔 소셜 로그인. 쉼표로 구분 (예: 'google,kakao'). 비우면 버튼은 '준비 중'으로 막혀 있습니다. */
+  readonly VITE_SOCIAL_PROVIDERS?: string
 }
 
 interface ImportMeta {

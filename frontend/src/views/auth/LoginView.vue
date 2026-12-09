@@ -3,6 +3,7 @@ import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { errorMessage } from '@/api/http'
+import SocialLoginButtons from '@/components/auth/SocialLoginButtons.vue'
 
 // 동작 확인용 최소 화면입니다. 디자인은 화면 작업 때 다듬습니다.
 const auth = useAuthStore()
@@ -49,6 +50,7 @@ async function submit() {
         로그인
       </el-button>
     </el-form>
+    <SocialLoginButtons />
     <p>계정이 없나요? <RouterLink :to="{ name: 'signup' }">회원가입</RouterLink></p>
   </div>
 </template>
