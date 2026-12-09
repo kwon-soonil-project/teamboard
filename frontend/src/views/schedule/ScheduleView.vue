@@ -210,6 +210,7 @@ const range = computed(() => {
   const dates = [
     ...projectTasks.value.flatMap((t) => [t.start, t.end]),
     ...datedMilestones.value.map((m) => m.dueDate),
+    TODAY, // 오늘 세로선이 늘 보이게
   ].sort()
   frozenRange = { start: dates[0] ?? TODAY, end: dates[dates.length - 1] ?? TODAY }
   return frozenRange
@@ -218,7 +219,12 @@ const days = computed(() => {
   const n = (toTime(range.value.end) - toTime(range.value.start)) / DAY + 1
   return Array.from({ length: n }, (_, i) => {
     const d = new Date(toTime(range.value.start) + i * DAY)
-    return { label: d.getDate(), month: d.getMonth() + 1, weekend: d.getDay() % 6 === 0 }
+    return {
+      label: d.getDate(),
+      month: d.getMonth() + 1,
+      weekend: d.getDay() % 6 === 0,
+      today: todayIso(d) === TODAY,
+    }
   })
 })
 const pct = (date: string, plusDay = 0) =>
@@ -230,6 +236,7 @@ const barStyle = (start: string, end: string) => ({
 
 // ── 선후 관계 화살표: 작업 행 위에 SVG를 겹쳐 그립니다. 막대 끄는 중에도 따라 움직입니다.
 const ROW_HEIGHT = 32
+const LEGEND_STATUSES = ['TODO', 'IN_PROGRESS', 'REVIEW', 'DONE'] as const
 const NAME_WIDTH = 200
 const tasksBox = ref<HTMLElement | null>(null)
 const trackWidth = ref(0)
@@ -258,8 +265,9 @@ const links = computed(() => {
   )
 })
 const titleOf = (id: number) => tasks.value.find((t) => t.id === id)?.title ?? `#${id}`
+const isOverdue = (t: Task) => t.status !== 'DONE' && !!t.dueDate && t.dueDate < TODAY
 function barTooltip(t: Task & { start: string; end: string }) {
-  const base = `${STATUS_LABEL[t.status]} · ${t.start} ~ ${t.end}`
+  const base = `${STATUS_LABEL[t.status]}${isOverdue(t) ? ' (마감 지남)' : ''} · ${t.start} ~ ${t.end}`
   const preds = t.predecessorIds ?? []
   return preds.length ? `${base} · 선행: ${preds.map(titleOf).join(', ')}` : base
 }
@@ -301,120 +309,132 @@ function eventsOn(date: string) {
 
     <template v-else>
       <el-card v-if="view === 'gantt'" shadow="never" class="gantt">
-        <div class="gantt__row gantt__head">
-          <div class="gantt__name">작업</div>
-          <div class="gantt__track gantt__days">
-            <span
-              v-for="(d, i) in days"
-              :key="i"
-              :class="{ gantt__weekend: d.weekend }"
-              :style="{ width: `${100 / days.length}%` }"
-            >
-              {{ d.label === 1 || i === 0 ? `${d.month}/${d.label}` : d.label }}
-            </span>
-          </div>
-        </div>
-
-        <div class="gantt__row gantt__milestones">
-          <div class="gantt__name">마일스톤</div>
-          <div class="gantt__track">
-            <el-tooltip
-              v-for="m in datedMilestones"
-              :key="m.id"
-              :content="`${m.name} (${m.dueDate})`"
-            >
-              <span
-                :class="['gantt__diamond', { 'gantt__diamond--editable': canEdit }]"
-                :style="{ left: `${pct(m.dueDate, 0.5)}%` }"
-                @pointerdown="startDrag($event, 'milestone', m.id, 'move')"
-                >◆</span
-              >
-            </el-tooltip>
-          </div>
-        </div>
-
-        <div ref="tasksBox" class="gantt__tasks">
-          <svg
-            v-if="links.length"
-            class="gantt__links"
-            :width="trackWidth"
-            :height="projectTasks.length * ROW_HEIGHT"
-            :style="{ left: `${NAME_WIDTH}px` }"
-            data-test="gantt-links"
+        <div class="gantt__legend" data-test="gantt-legend">
+          <span v-for="s in LEGEND_STATUSES" :key="s"
+            ><i :class="['gantt__chip', `gantt__bar--${s}`]" />{{ STATUS_LABEL[s] }}</span
           >
-            <defs>
-              <marker
-                id="gantt-arrow"
-                viewBox="0 0 8 8"
-                refX="8"
-                refY="4"
-                markerWidth="6"
-                markerHeight="6"
-                orient="auto"
+          <span><i class="gantt__chip gantt__bar--overdue" />마감 지남</span>
+          <span><i class="gantt__line" />선후 관계</span>
+          <span><i class="gantt__line gantt__line--bad" />선행 작업보다 먼저 시작</span>
+        </div>
+        <div class="gantt__body">
+          <div
+            class="gantt__today"
+            :style="{
+              left: `calc(${NAME_WIDTH}px + (100% - ${NAME_WIDTH}px) * ${pct(TODAY, 0.5) / 100})`,
+            }"
+            data-test="gantt-today"
+          />
+          <div class="gantt__row gantt__head">
+            <div class="gantt__name">작업</div>
+            <div class="gantt__track gantt__days">
+              <span
+                v-for="(d, i) in days"
+                :key="i"
+                :class="{ gantt__weekend: d.weekend, 'gantt__today-label': d.today }"
+                :title="d.today ? '오늘' : undefined"
+                :style="{ width: `${100 / days.length}%` }"
               >
-                <path d="M0,0 L8,4 L0,8 z" class="gantt__arrowhead" />
-              </marker>
-              <marker
-                id="gantt-arrow-bad"
-                viewBox="0 0 8 8"
-                refX="8"
-                refY="4"
-                markerWidth="6"
-                markerHeight="6"
-                orient="auto"
-              >
-                <path d="M0,0 L8,4 L0,8 z" class="gantt__arrowhead gantt__arrowhead--bad" />
-              </marker>
-            </defs>
-            <path
-              v-for="l in links"
-              :key="l.key"
-              :d="l.d"
-              :class="['gantt__link', { 'gantt__link--bad': l.violated }]"
-              :marker-end="`url(#${l.violated ? 'gantt-arrow-bad' : 'gantt-arrow'})`"
-              data-test="gantt-link"
-            />
-          </svg>
-          <div v-for="t in projectTasks" :key="t.id" class="gantt__row gantt__task-row">
-            <div class="gantt__name">
-              {{ t.title }}
-              <span class="gantt__who">{{ assigneeShort(t.assignees) }}</span>
+                {{ d.label === 1 || i === 0 ? `${d.month}/${d.label}` : d.label }}
+              </span>
             </div>
+          </div>
+
+          <div v-if="datedMilestones.length" class="gantt__row gantt__milestones">
+            <div class="gantt__name">마일스톤</div>
             <div class="gantt__track">
-              <el-tooltip :content="barTooltip(t)" :disabled="drag != null">
-                <div
-                  :class="[
-                    'gantt__bar',
-                    `gantt__bar--${t.status}`,
-                    {
-                      'gantt__bar--editable': canEdit,
-                      'gantt__bar--dragging': drag?.kind === 'task' && drag.id === t.id,
-                    },
-                  ]"
-                  :style="barStyle(t.start, t.end)"
-                  data-test="gantt-bar"
-                  @pointerdown="startDrag($event, 'task', t.id, 'move')"
+              <el-tooltip
+                v-for="m in datedMilestones"
+                :key="m.id"
+                :content="`${m.name} (${m.dueDate})`"
+              >
+                <span
+                  :class="['gantt__diamond', { 'gantt__diamond--editable': canEdit }]"
+                  :style="{ left: `${pct(m.dueDate, 0.5)}%` }"
+                  @pointerdown="startDrag($event, 'milestone', m.id, 'move')"
+                  >◆</span
                 >
-                  <template v-if="canEdit">
-                    <span
-                      class="gantt__handle gantt__handle--start"
-                      @pointerdown.stop="startDrag($event, 'task', t.id, 'start')"
-                    />
-                    <span
-                      class="gantt__handle gantt__handle--end"
-                      @pointerdown.stop="startDrag($event, 'task', t.id, 'end')"
-                    />
-                  </template>
-                </div>
               </el-tooltip>
             </div>
           </div>
-        </div>
 
-        <div class="gantt__row">
-          <div class="gantt__name" />
-          <div class="gantt__track">
-            <div class="gantt__today" :style="{ left: `${pct(TODAY, 0.5)}%` }">오늘</div>
+          <div ref="tasksBox" class="gantt__tasks">
+            <svg
+              v-if="links.length"
+              class="gantt__links"
+              :width="trackWidth"
+              :height="projectTasks.length * ROW_HEIGHT"
+              :style="{ left: `${NAME_WIDTH}px` }"
+              data-test="gantt-links"
+            >
+              <defs>
+                <marker
+                  id="gantt-arrow"
+                  viewBox="0 0 8 8"
+                  refX="8"
+                  refY="4"
+                  markerWidth="5"
+                  markerHeight="5"
+                  orient="auto"
+                >
+                  <path d="M0,0 L8,4 L0,8 z" class="gantt__arrowhead" />
+                </marker>
+                <marker
+                  id="gantt-arrow-bad"
+                  viewBox="0 0 8 8"
+                  refX="8"
+                  refY="4"
+                  markerWidth="5"
+                  markerHeight="5"
+                  orient="auto"
+                >
+                  <path d="M0,0 L8,4 L0,8 z" class="gantt__arrowhead gantt__arrowhead--bad" />
+                </marker>
+              </defs>
+              <path
+                v-for="l in links"
+                :key="l.key"
+                :d="l.d"
+                :class="['gantt__link', { 'gantt__link--bad': l.violated }]"
+                :marker-end="`url(#${l.violated ? 'gantt-arrow-bad' : 'gantt-arrow'})`"
+                data-test="gantt-link"
+              />
+            </svg>
+            <div v-for="t in projectTasks" :key="t.id" class="gantt__row gantt__task-row">
+              <div class="gantt__name">
+                {{ t.title }}
+                <span class="gantt__who">{{ assigneeShort(t.assignees) }}</span>
+              </div>
+              <div class="gantt__track">
+                <el-tooltip :content="barTooltip(t)" :disabled="drag != null">
+                  <div
+                    :class="[
+                      'gantt__bar',
+                      `gantt__bar--${t.status}`,
+                      {
+                        'gantt__bar--overdue': isOverdue(t),
+                        'gantt__bar--editable': canEdit,
+                        'gantt__bar--dragging': drag?.kind === 'task' && drag.id === t.id,
+                      },
+                    ]"
+                    :style="barStyle(t.start, t.end)"
+                    data-test="gantt-bar"
+                    @pointerdown="startDrag($event, 'task', t.id, 'move')"
+                  >
+                    <template v-if="canEdit">
+                      <span
+                        class="gantt__handle gantt__handle--start"
+                        @pointerdown.stop="startDrag($event, 'task', t.id, 'start')"
+                      />
+                      <span
+                        class="gantt__handle gantt__handle--end"
+                        @pointerdown.stop="startDrag($event, 'task', t.id, 'end')"
+                      />
+                    </template>
+                  </div>
+                </el-tooltip>
+              </div>
+            </div>
           </div>
         </div>
       </el-card>
@@ -472,19 +492,19 @@ function eventsOn(date: string) {
   top: 0;
   pointer-events: none;
   overflow: visible;
-  z-index: 1;
 }
 .gantt__link {
   fill: none;
-  stroke: var(--el-text-color-secondary);
-  stroke-width: 1.5;
+  stroke: var(--el-color-primary-dark-2);
+  stroke-width: 2;
+  stroke-linejoin: round;
 }
 .gantt__link--bad {
   stroke: var(--el-color-danger);
   stroke-dasharray: 4 3;
 }
 .gantt__arrowhead {
-  fill: var(--el-text-color-secondary);
+  fill: var(--el-color-primary-dark-2);
 }
 .gantt__arrowhead--bad {
   fill: var(--el-color-danger);
@@ -563,8 +583,14 @@ function eventsOn(date: string) {
 .gantt__bar--REVIEW {
   background: var(--el-color-warning);
 }
+/* 할 일: 아직 시작 전이라 테두리만 */
 .gantt__bar--TODO {
-  background: var(--el-color-info-light-5);
+  background: var(--el-color-info-light-9);
+  border: 1.5px solid var(--el-color-info);
+  box-sizing: border-box;
+}
+.gantt__bar--overdue {
+  box-shadow: 0 0 0 2px var(--el-color-danger);
 }
 .gantt__diamond {
   position: absolute;
@@ -573,13 +599,57 @@ function eventsOn(date: string) {
   color: var(--el-color-danger);
   cursor: default;
 }
+.gantt__body {
+  position: relative;
+  min-width: 1060px;
+}
+/* 오늘 세로선: 날짜 머리 아래부터 끝까지 */
 .gantt__today {
   position: absolute;
-  top: 6px;
+  top: 32px;
+  bottom: 0;
+  width: 2px;
   transform: translateX(-50%);
-  font-size: var(--tb-font-caption);
-  color: var(--el-color-danger);
+  background: var(--el-color-danger);
+  opacity: 0.7;
+  pointer-events: none;
+  z-index: 2;
+}
+.gantt__today-label {
+  color: #fff;
+  background: var(--el-color-danger);
+  border-radius: 4px;
   font-weight: 700;
+}
+.gantt__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--tb-space-4);
+  margin-bottom: var(--tb-space-3);
+  font-size: var(--tb-font-caption);
+  color: var(--el-text-color-secondary);
+}
+.gantt__legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tb-space-1);
+}
+.gantt__chip {
+  display: inline-block;
+  width: 16px;
+  height: 10px;
+  border-radius: 3px;
+}
+.gantt__chip.gantt__bar--overdue {
+  background: var(--el-bg-color);
+}
+.gantt__line {
+  display: inline-block;
+  width: 18px;
+  border-top: 2px solid var(--el-color-primary-dark-2);
+}
+.gantt__line--bad {
+  border-top: 2px dashed var(--el-color-danger);
 }
 .cal__day {
   font-size: var(--tb-font-caption);
