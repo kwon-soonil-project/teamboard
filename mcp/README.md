@@ -44,6 +44,7 @@ claude mcp add teamboard \
 | 회의 | list_meetings, get_meeting, create_meeting, respond_meeting, link_meeting_minutes |
 | 문서 | list_document_categories, list_documents, read_document, create_document, update_document, append_to_document |
 | 댓글 | list_comments, add_comment |
+| 활동 기록 | list_activities |
 | 알림 | list_notifications |
 
 - 권한은 서버가 판단합니다. VIEWER 키로 쓰기 도구를 부르면 403 과 안내가 돌아옵니다(댓글은 VIEWER 도 쓸 수 있음).
