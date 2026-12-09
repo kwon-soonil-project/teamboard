@@ -54,4 +54,8 @@ public class TaskUpdateRequest {
 
     @Size(max = 50)
     private List<Long> documentIds;
+
+    /** 선행 작업 id 목록(같은 프로젝트, 순환 금지). 빈 목록이면 모두 뗍니다. */
+    @Size(max = 50)
+    private List<Long> predecessorIds;
 }

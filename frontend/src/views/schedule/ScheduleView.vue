@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import PageHeader from '@/components/common/PageHeader.vue'
@@ -17,6 +17,7 @@ import { listMeetings } from '@/api/meetings'
 import { demoTaskData } from '@/mocks/taskDemo'
 import { meetings as demoMeetings } from '@/mocks/projectData'
 import { useProjectEvents } from '@/realtime/useProjectEvents'
+import { ganttLinks } from '@/utils/ganttLinks'
 import { addDays, assigneeShort, dragDates, todayIso, type DragMode } from '@/utils/taskFormat'
 
 const route = useRoute()
@@ -227,6 +228,42 @@ const barStyle = (start: string, end: string) => ({
   width: `${pct(end, 1) - pct(start)}%`,
 })
 
+// ── 선후 관계 화살표: 작업 행 위에 SVG를 겹쳐 그립니다. 막대 끄는 중에도 따라 움직입니다.
+const ROW_HEIGHT = 32
+const NAME_WIDTH = 200
+const tasksBox = ref<HTMLElement | null>(null)
+const trackWidth = ref(0)
+let resizeObserver: ResizeObserver | undefined
+watch(tasksBox, (el) => {
+  resizeObserver?.disconnect()
+  if (!el || typeof ResizeObserver === 'undefined') return
+  resizeObserver = new ResizeObserver(() => (trackWidth.value = el.clientWidth - NAME_WIDTH))
+  resizeObserver.observe(el)
+})
+onBeforeUnmount(() => resizeObserver?.disconnect())
+const links = computed(() => {
+  const w = trackWidth.value
+  if (w <= 0) return []
+  return ganttLinks(
+    projectTasks.value.map((t, row) => ({
+      id: t.id,
+      row,
+      left: (pct(t.start) / 100) * w,
+      right: (pct(t.end, 1) / 100) * w,
+      start: t.start,
+      end: t.end,
+      predecessorIds: t.predecessorIds ?? [],
+    })),
+    ROW_HEIGHT,
+  )
+})
+const titleOf = (id: number) => tasks.value.find((t) => t.id === id)?.title ?? `#${id}`
+function barTooltip(t: Task & { start: string; end: string }) {
+  const base = `${STATUS_LABEL[t.status]} · ${t.start} ~ ${t.end}`
+  const preds = t.predecessorIds ?? []
+  return preds.length ? `${base} · 선행: ${preds.map(titleOf).join(', ')}` : base
+}
+
 // ── 캘린더: 날짜별로 마감 작업·마일스톤·회의를 모읍니다.
 function eventsOn(date: string) {
   return [
@@ -296,41 +333,81 @@ function eventsOn(date: string) {
           </div>
         </div>
 
-        <div v-for="t in projectTasks" :key="t.id" class="gantt__row">
-          <div class="gantt__name">
-            {{ t.title }}
-            <span class="gantt__who">{{ assigneeShort(t.assignees) }}</span>
-          </div>
-          <div class="gantt__track">
-            <el-tooltip
-              :content="`${STATUS_LABEL[t.status]} · ${t.start} ~ ${t.end}`"
-              :disabled="drag != null"
-            >
-              <div
-                :class="[
-                  'gantt__bar',
-                  `gantt__bar--${t.status}`,
-                  {
-                    'gantt__bar--editable': canEdit,
-                    'gantt__bar--dragging': drag?.kind === 'task' && drag.id === t.id,
-                  },
-                ]"
-                :style="barStyle(t.start, t.end)"
-                data-test="gantt-bar"
-                @pointerdown="startDrag($event, 'task', t.id, 'move')"
+        <div ref="tasksBox" class="gantt__tasks">
+          <svg
+            v-if="links.length"
+            class="gantt__links"
+            :width="trackWidth"
+            :height="projectTasks.length * ROW_HEIGHT"
+            :style="{ left: `${NAME_WIDTH}px` }"
+            data-test="gantt-links"
+          >
+            <defs>
+              <marker
+                id="gantt-arrow"
+                viewBox="0 0 8 8"
+                refX="8"
+                refY="4"
+                markerWidth="6"
+                markerHeight="6"
+                orient="auto"
               >
-                <template v-if="canEdit">
-                  <span
-                    class="gantt__handle gantt__handle--start"
-                    @pointerdown.stop="startDrag($event, 'task', t.id, 'start')"
-                  />
-                  <span
-                    class="gantt__handle gantt__handle--end"
-                    @pointerdown.stop="startDrag($event, 'task', t.id, 'end')"
-                  />
-                </template>
-              </div>
-            </el-tooltip>
+                <path d="M0,0 L8,4 L0,8 z" class="gantt__arrowhead" />
+              </marker>
+              <marker
+                id="gantt-arrow-bad"
+                viewBox="0 0 8 8"
+                refX="8"
+                refY="4"
+                markerWidth="6"
+                markerHeight="6"
+                orient="auto"
+              >
+                <path d="M0,0 L8,4 L0,8 z" class="gantt__arrowhead gantt__arrowhead--bad" />
+              </marker>
+            </defs>
+            <path
+              v-for="l in links"
+              :key="l.key"
+              :d="l.d"
+              :class="['gantt__link', { 'gantt__link--bad': l.violated }]"
+              :marker-end="`url(#${l.violated ? 'gantt-arrow-bad' : 'gantt-arrow'})`"
+              data-test="gantt-link"
+            />
+          </svg>
+          <div v-for="t in projectTasks" :key="t.id" class="gantt__row gantt__task-row">
+            <div class="gantt__name">
+              {{ t.title }}
+              <span class="gantt__who">{{ assigneeShort(t.assignees) }}</span>
+            </div>
+            <div class="gantt__track">
+              <el-tooltip :content="barTooltip(t)" :disabled="drag != null">
+                <div
+                  :class="[
+                    'gantt__bar',
+                    `gantt__bar--${t.status}`,
+                    {
+                      'gantt__bar--editable': canEdit,
+                      'gantt__bar--dragging': drag?.kind === 'task' && drag.id === t.id,
+                    },
+                  ]"
+                  :style="barStyle(t.start, t.end)"
+                  data-test="gantt-bar"
+                  @pointerdown="startDrag($event, 'task', t.id, 'move')"
+                >
+                  <template v-if="canEdit">
+                    <span
+                      class="gantt__handle gantt__handle--start"
+                      @pointerdown.stop="startDrag($event, 'task', t.id, 'start')"
+                    />
+                    <span
+                      class="gantt__handle gantt__handle--end"
+                      @pointerdown.stop="startDrag($event, 'task', t.id, 'end')"
+                    />
+                  </template>
+                </div>
+              </el-tooltip>
+            </div>
           </div>
         </div>
 
@@ -380,6 +457,37 @@ function eventsOn(date: string) {
   min-height: 32px;
   border-bottom: 1px solid var(--el-border-color-lighter);
   min-width: 1060px;
+}
+.gantt__tasks {
+  position: relative;
+  min-width: 1060px;
+}
+.gantt__task-row {
+  height: 32px;
+  min-height: 0;
+  box-sizing: border-box;
+}
+.gantt__links {
+  position: absolute;
+  top: 0;
+  pointer-events: none;
+  overflow: visible;
+  z-index: 1;
+}
+.gantt__link {
+  fill: none;
+  stroke: var(--el-text-color-secondary);
+  stroke-width: 1.5;
+}
+.gantt__link--bad {
+  stroke: var(--el-color-danger);
+  stroke-dasharray: 4 3;
+}
+.gantt__arrowhead {
+  fill: var(--el-text-color-secondary);
+}
+.gantt__arrowhead--bad {
+  fill: var(--el-color-danger);
 }
 .gantt__head {
   font-size: var(--tb-font-caption);

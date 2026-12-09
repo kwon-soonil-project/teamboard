@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 작업 상세 서랍: 기본 정보, 라벨, 연결 문서, 하위 작업 체크리스트, 댓글.
+ * 작업 상세 서랍: 기본 정보, 라벨, 연결 문서, 선행 작업, 하위 작업 체크리스트, 댓글.
  * 저장한 결과는 changed 로 올려 보내고, 409(다른 사람이 먼저 고침)면 reload 를 올려 보냅니다.
  * 기본 정보 편집 중 409가 나면 내 수정과 최신 내용을 나란히 비교하는 창(TaskConflictDialog)을 띄웁니다.
  */
@@ -24,6 +24,7 @@ import TaskConflictDialog from '@/components/tasks/TaskConflictDialog.vue'
 import type { ProjectMember } from '@/api/projects'
 import { changedFields, draftOf, mergeDraft, patchOf, type TaskDraft } from '@/utils/taskConflict'
 import { assigneeFull } from '@/utils/taskFormat'
+import { blockedPredecessorIds } from '@/utils/ganttLinks'
 
 const props = defineProps<{
   projectId: number
@@ -51,10 +52,15 @@ async function save(input: Omit<TaskUpdateInput, 'version'>) {
   try {
     emit('changed', await taskApi.update(props.projectId, t.id, { version: t.version, ...input }))
   } catch (e) {
+    // 400(예: 선후 관계 순환)은 서버가 보낸 이유를 보여 줍니다.
+    const serverMessage = (e as { response?: { status?: number; data?: { message?: string } } })
+      ?.response
     ElMessage.error(
       isConflict(e)
         ? '다른 사람이 먼저 수정했습니다. 최신 내용으로 다시 불러옵니다.'
-        : '저장하지 못했습니다.',
+        : serverMessage?.status === 400 && serverMessage.data?.message
+          ? serverMessage.data.message
+          : '저장하지 못했습니다.',
     )
     emit('reload')
   }
@@ -115,7 +121,11 @@ async function saveEdit(version = editBase.value?.version) {
   try {
     emit(
       'changed',
-      await taskApi.update(props.projectId, t.id, patchOf(editBase.value.draft, draft.value, version)),
+      await taskApi.update(
+        props.projectId,
+        t.id,
+        patchOf(editBase.value.draft, draft.value, version),
+      ),
     )
     cancelEdit()
     ElMessage.success('저장했습니다.')
@@ -197,6 +207,19 @@ const docOptions = computed(() => {
 })
 
 // ── 하위 작업 체크리스트 (한 단계까지)
+// 선행 작업: 자기 자신과 뒤에 오는 작업(고르면 순환)은 목록에서 뺍니다.
+const predecessorOptions = computed(() => {
+  const t = props.task
+  if (!t) return []
+  const blocked = blockedPredecessorIds(t.id, props.tasks)
+  return props.tasks.filter((x) => !blocked.has(x.id))
+})
+const predecessors = computed(() =>
+  (props.task?.predecessorIds ?? []).map(
+    (id) => props.tasks.find((x) => x.id === id) ?? { id, title: `#${id}`, status: null },
+  ),
+)
+
 const subtasks = computed(() =>
   props.task
     ? props.tasks
@@ -288,28 +311,28 @@ async function addSubtask() {
         </el-form-item>
       </el-form>
       <template v-else>
-      <div v-if="editable" class="detail__actions">
-        <el-button size="small" data-test="task-edit" @click="startEdit">편집</el-button>
-      </div>
-      <el-descriptions :column="1" size="small" border>
-        <el-descriptions-item label="상태">{{ STATUS_LABEL[task.status] }}</el-descriptions-item>
-        <el-descriptions-item label="우선순위">{{
-          PRIORITY_LABEL[task.priority]
-        }}</el-descriptions-item>
-        <el-descriptions-item label="담당자">{{
-          assigneeFull(task.assignees)
-        }}</el-descriptions-item>
-        <el-descriptions-item label="기간">
-          <template v-if="task.startDate || task.dueDate">
-            {{ task.startDate ?? '' }} ~ {{ task.dueDate ?? '' }}
-          </template>
-          <template v-else>없음</template>
-        </el-descriptions-item>
-        <el-descriptions-item v-if="task.milestoneId" label="마일스톤">
-          {{ milestoneName(task.milestoneId) }}
-        </el-descriptions-item>
-      </el-descriptions>
-      <p v-if="task.description" class="detail__description">{{ task.description }}</p>
+        <div v-if="editable" class="detail__actions">
+          <el-button size="small" data-test="task-edit" @click="startEdit">편집</el-button>
+        </div>
+        <el-descriptions :column="1" size="small" border>
+          <el-descriptions-item label="상태">{{ STATUS_LABEL[task.status] }}</el-descriptions-item>
+          <el-descriptions-item label="우선순위">{{
+            PRIORITY_LABEL[task.priority]
+          }}</el-descriptions-item>
+          <el-descriptions-item label="담당자">{{
+            assigneeFull(task.assignees)
+          }}</el-descriptions-item>
+          <el-descriptions-item label="기간">
+            <template v-if="task.startDate || task.dueDate">
+              {{ task.startDate ?? '' }} ~ {{ task.dueDate ?? '' }}
+            </template>
+            <template v-else>없음</template>
+          </el-descriptions-item>
+          <el-descriptions-item v-if="task.milestoneId" label="마일스톤">
+            {{ milestoneName(task.milestoneId) }}
+          </el-descriptions-item>
+        </el-descriptions>
+        <p v-if="task.description" class="detail__description">{{ task.description }}</p>
       </template>
 
       <section class="detail__section">
@@ -364,6 +387,28 @@ async function addSubtask() {
           </li>
         </ul>
         <span v-if="!editable && !task.documents.length" class="detail__muted">없음</span>
+      </section>
+
+      <section class="detail__section">
+        <h4>선행 작업</h4>
+        <el-select
+          v-if="editable"
+          :model-value="task.predecessorIds ?? []"
+          multiple
+          filterable
+          placeholder="이 작업 전에 끝나야 하는 작업"
+          data-test="task-predecessors"
+          @update:model-value="(ids: number[]) => save({ predecessorIds: ids })"
+        >
+          <el-option v-for="o in predecessorOptions" :key="o.id" :label="o.title" :value="o.id" />
+        </el-select>
+        <ul v-else-if="predecessors.length" class="detail__docs">
+          <li v-for="p in predecessors" :key="p.id">
+            {{ p.title }}
+            <span v-if="p.status" class="detail__muted">({{ STATUS_LABEL[p.status] }})</span>
+          </li>
+        </ul>
+        <span v-else class="detail__muted">없음</span>
       </section>
 
       <section v-if="task.parentId == null" class="detail__section">

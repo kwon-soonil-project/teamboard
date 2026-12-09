@@ -24,5 +24,6 @@ public record TaskCreateRequest(
         Double sortOrder,
         @Size(max = 50) List<Long> assigneeIds,
         @Size(max = 20) List<Long> labelIds,
-        @Size(max = 50) List<Long> documentIds) {
+        @Size(max = 50) List<Long> documentIds,
+        @Size(max = 50) List<Long> predecessorIds) {
 }

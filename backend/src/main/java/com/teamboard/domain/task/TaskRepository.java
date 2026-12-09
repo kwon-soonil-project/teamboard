@@ -48,6 +48,16 @@ public interface TaskRepository extends JpaRepository<Task, Long>, JpaSpecificat
     List<MilestoneTaskCount> countByMilestones(@Param("projectId") Long projectId,
             @Param("milestoneIds") Collection<Long> milestoneIds);
 
+    /** 프로젝트 안 선후 관계 전체 (순환 검사용). */
+    @Query("select t.id as taskId, p as predecessorId from Task t join t.predecessorIds p where t.projectId = :projectId")
+    List<DependencyEdge> findDependencyEdges(@Param("projectId") Long projectId);
+
+    interface DependencyEdge {
+        Long getTaskId();
+
+        Long getPredecessorId();
+    }
+
     interface MilestoneTaskCount {
         Long getMilestoneId();
 
