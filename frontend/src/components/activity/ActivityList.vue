@@ -43,7 +43,12 @@ const groups = computed(() =>
               <router-link v-if="a.targetTitle && activityLink(a)" :to="activityLink(a)!">
                 {{ a.targetTitle }}
               </router-link>
-              <span v-else-if="a.targetTitle" class="activity-item__gone">{{ a.targetTitle }}</span>
+              <!-- 지워진 대상만 취소선. 멤버처럼 열 화면이 없는 대상은 글자만 -->
+              <span
+                v-else-if="a.targetTitle"
+                :class="{ 'activity-item__gone': a.action.endsWith('_DELETED') }"
+                >{{ a.targetTitle }}</span
+              >
             </p>
           </div>
           <time class="activity-item__time" :datetime="a.occurredAt" :title="a.occurredAt">
