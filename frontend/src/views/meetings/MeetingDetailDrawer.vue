@@ -7,6 +7,7 @@ import { projectsApi, type ProjectMember } from '@/api/projects'
 import { documentApi, type DocumentSummary } from '@/api/documents'
 import {
   RESPONSE_LABEL,
+  recurrenceLabel,
   formatMeetingTime,
   deleteMeeting,
   getMeeting,
@@ -155,7 +156,7 @@ async function saveMinutes() {
           detail.occurrence?.meetingUrl ?? detail.meetingUrl
         }}</el-descriptions-item>
         <el-descriptions-item label="반복">{{
-          detail.recurrence?.rrule ?? '없음'
+          recurrenceLabel(detail.recurrence)
         }}</el-descriptions-item>
         <el-descriptions-item label="안건">{{
           detail.occurrence?.agenda ?? detail.agenda

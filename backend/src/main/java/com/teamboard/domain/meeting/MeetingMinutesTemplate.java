@@ -40,7 +40,7 @@ final class MeetingMinutesTemplate {
         md.append("## 안건\n\n").append(notBlank(o.agenda()) ? o.agenda().strip() + "\n\n" : "- \n\n");
         md.append("## 논의 내용\n\n- \n\n");
         md.append("## 결정 사항\n\n- \n\n");
-        md.append("## 할 일\n\n- [ ] \n");
+        md.append("## 할 일\n\n- \n"); // 편집기에 체크박스가 없어 "[ ]" 가 글자로 보여서 일반 목록으로
         return md.toString();
     }
 

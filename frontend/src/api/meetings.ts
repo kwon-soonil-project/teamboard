@@ -19,6 +19,33 @@ export interface Recurrence {
   rrule?: string
 }
 
+const DAY_LABEL: Record<DayOfWeek, string> = {
+  MONDAY: '월',
+  TUESDAY: '화',
+  WEDNESDAY: '수',
+  THURSDAY: '목',
+  FRIDAY: '금',
+  SATURDAY: '토',
+  SUNDAY: '일',
+}
+const DAY_ORDER = Object.keys(DAY_LABEL) as DayOfWeek[]
+
+/** 반복 규칙을 읽기 쉬운 문장으로. 예: "매주 월·수요일 (~2027-01-31)", "2주마다 금요일", "매일" */
+export function recurrenceLabel(r: Recurrence | null | undefined): string {
+  if (!r) return '없음'
+  const n = r.interval && r.interval > 1 ? r.interval : 1
+  const unit = {
+    DAILY: ['매일', '일마다'],
+    WEEKLY: ['매주', '주마다'],
+    MONTHLY: ['매월', '개월마다'],
+  }[r.frequency] as [string, string]
+  let text = n === 1 ? unit[0] : `${n}${unit[1]}`
+  const days = DAY_ORDER.filter((d) => r.daysOfWeek?.includes(d))
+  if (r.frequency === 'WEEKLY' && days.length)
+    text += ` ${days.map((d) => DAY_LABEL[d]).join('·')}요일`
+  return r.until ? `${text} (~${r.until})` : text
+}
+
 export const RESPONSE_LABEL: Record<AttendeeResponse, string> = {
   PENDING: '응답 전',
   ACCEPTED: '참석',

@@ -6,7 +6,12 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { documentApi, type DocumentDetail, type RevisionDetail, type RevisionSummary } from '@/api/documents'
+import {
+  documentApi,
+  type DocumentDetail,
+  type RevisionDetail,
+  type RevisionSummary,
+} from '@/api/documents'
 import { diffStats, lineDiff } from '@/utils/textDiff'
 import { apiMessage } from './docErrors'
 
@@ -108,7 +113,14 @@ async function restore(rev: RevisionSummary) {
 }
 
 function formatTime(iso: string) {
-  return new Date(iso).toLocaleString('ko-KR')
+  // 표가 좁아도 잘리지 않게 짧게: 12. 9. 14:05
+  return new Date(iso).toLocaleString('ko-KR', {
+    month: 'numeric',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  })
 }
 </script>
 
@@ -121,23 +133,35 @@ function formatTime(iso: string) {
           <el-radio-button value="view">내용 보기</el-radio-button>
           <el-radio-button value="compare">비교</el-radio-button>
         </el-radio-group>
-        <el-button class="doc-history__back" @click="router.push({ name: 'doc-edit', params: { projectId, docId } })">
+        <el-button
+          class="doc-history__back"
+          @click="router.push({ name: 'doc-edit', params: { projectId, docId } })"
+        >
           문서로 돌아가기
         </el-button>
       </div>
     </div>
     <div class="doc-history__body">
-      <el-table :data="revisions" highlight-current-row empty-text="아직 저장된 버전이 없습니다" @row-click="select">
-        <el-table-column label="버전" prop="revisionNo" width="70" />
-        <el-table-column label="메모" min-width="140">
-          <template #default="{ row }">{{ row.changeNote ?? (row.autoSaved ? '자동 저장' : '') }}</template>
+      <el-table
+        :data="revisions"
+        highlight-current-row
+        empty-text="아직 저장된 버전이 없습니다"
+        @row-click="select"
+      >
+        <el-table-column label="버전" prop="revisionNo" width="60" />
+        <el-table-column label="메모" min-width="100" show-overflow-tooltip>
+          <template #default="{ row }">{{
+            row.changeNote ?? (row.autoSaved ? '자동 저장' : '')
+          }}</template>
         </el-table-column>
-        <el-table-column label="시각" width="180">
+        <el-table-column label="시각" width="110">
           <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
         </el-table-column>
-        <el-table-column width="130">
+        <el-table-column width="100" fixed="right">
           <template #default="{ row }">
-            <el-button link size="small" @click.stop="compareWithCurrent(row as RevisionSummary)">비교</el-button>
+            <el-button link size="small" @click.stop="compareWithCurrent(row as RevisionSummary)"
+              >비교</el-button
+            >
             <el-button
               v-if="doc?.canEdit"
               link
@@ -156,28 +180,52 @@ function formatTime(iso: string) {
         <pre>{{ selected.content }}</pre>
       </el-card>
 
-      <el-card v-if="mode === 'compare'" class="doc-history__preview" shadow="never" data-test="revision-diff">
+      <el-card
+        v-if="mode === 'compare'"
+        class="doc-history__preview"
+        shadow="never"
+        data-test="revision-diff"
+      >
         <template #header>
           <div class="doc-history__compare">
-            <el-select v-model="from" size="small" placeholder="이전" style="width: 120px">
-              <el-option v-for="r in revisions" :key="r.revisionNo" :label="label(r.revisionNo)" :value="r.revisionNo" />
+            <el-select v-model="from" size="small" placeholder="이전" style="width: 130px">
+              <el-option
+                v-for="r in revisions"
+                :key="r.revisionNo"
+                :label="label(r.revisionNo)"
+                :value="r.revisionNo"
+              />
             </el-select>
             <span>→</span>
-            <el-select v-model="to" size="small" style="width: 120px">
+            <el-select v-model="to" size="small" style="width: 130px">
               <el-option :label="label(CURRENT)" :value="CURRENT" />
-              <el-option v-for="r in revisions" :key="r.revisionNo" :label="label(r.revisionNo)" :value="r.revisionNo" />
+              <el-option
+                v-for="r in revisions"
+                :key="r.revisionNo"
+                :label="label(r.revisionNo)"
+                :value="r.revisionNo"
+              />
             </el-select>
             <span class="doc-history__stats">
-              <span class="add">+{{ stats.added }}</span> <span class="del">-{{ stats.removed }}</span>
+              <span class="add">+{{ stats.added }}</span>
+              <span class="del">-{{ stats.removed }}</span>
             </span>
             <el-checkbox v-model="onlyChanges" size="small">바뀐 줄만</el-checkbox>
           </div>
         </template>
         <div v-if="from == null" class="doc-history__empty">비교할 버전이 없습니다</div>
-        <div v-else-if="!stats.added && !stats.removed" class="doc-history__empty">두 쪽 내용이 같습니다</div>
+        <div v-else-if="!stats.added && !stats.removed" class="doc-history__empty">
+          두 쪽 내용이 같습니다
+        </div>
         <div v-else class="diff">
-          <div v-for="(line, i) in shownLines" :key="i" :class="['diff__line', `diff__line--${line.type}`]">
-            <span class="diff__mark">{{ line.type === 'added' ? '+' : line.type === 'removed' ? '-' : ' ' }}</span>
+          <div
+            v-for="(line, i) in shownLines"
+            :key="i"
+            :class="['diff__line', `diff__line--${line.type}`]"
+          >
+            <span class="diff__mark">{{
+              line.type === 'added' ? '+' : line.type === 'removed' ? '-' : ' '
+            }}</span>
             <span>{{ line.text || ' ' }}</span>
           </div>
         </div>
@@ -197,8 +245,14 @@ function formatTime(iso: string) {
 }
 .doc-history__body {
   display: grid;
-  grid-template-columns: minmax(420px, 1fr) 1.2fr;
+  grid-template-columns: minmax(380px, 1fr) 1.2fr;
   gap: 16px;
+}
+/* 좁은 화면에서는 표와 미리 보기를 위아래로 */
+@media (max-width: 1280px) {
+  .doc-history__body {
+    grid-template-columns: 1fr;
+  }
 }
 .doc-history__preview pre {
   white-space: pre-wrap;
@@ -207,6 +261,7 @@ function formatTime(iso: string) {
 }
 .doc-history__compare {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
