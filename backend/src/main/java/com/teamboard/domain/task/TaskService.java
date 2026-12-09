@@ -118,6 +118,11 @@ public class TaskService {
             checkDocuments(projectId, req.documentIds());
             task.replaceDocuments(req.documentIds());
         }
+        if (req.predecessorIds() != null) {
+            // 새 작업은 아직 누구의 선행 작업도 아니라 순환이 생길 수 없습니다.
+            checkPredecessors(projectId, null, req.predecessorIds());
+            task.replacePredecessors(req.predecessorIds());
+        }
         taskRepository.saveAndFlush(task);
 
         TaskResponse res = toResponse(task);
@@ -175,6 +180,10 @@ public class TaskService {
         if (req.getDocumentIds() != null) {
             checkDocuments(projectId, req.getDocumentIds());
             task.replaceDocuments(req.getDocumentIds());
+        }
+        if (req.getPredecessorIds() != null) {
+            checkPredecessors(projectId, task.getId(), req.getPredecessorIds());
+            task.replacePredecessors(req.getPredecessorIds());
         }
         flush(task);
 
@@ -278,6 +287,47 @@ public class TaskService {
         for (Long id : new LinkedHashSet<>(ids)) {
             if (id == null || documentRepository.findByIdAndProjectIdAndDeletedAtIsNull(id, projectId).isEmpty()) {
                 throw invalid("documentIds", "이 프로젝트의 문서만 연결할 수 있습니다.");
+            }
+        }
+    }
+
+    /**
+     * 선행 작업 검사: 같은 프로젝트 작업이어야 하고, 자기 자신이나 순환(A→B→A)은 안 됩니다.
+     * taskId 가 null 이면 새 작업입니다.
+     */
+    private void checkPredecessors(Long projectId, Long taskId, List<Long> ids) {
+        Set<Long> unique = new LinkedHashSet<>(ids);
+        if (unique.contains(null)) {
+            throw invalid("predecessorIds", "선행 작업을 찾을 수 없습니다.");
+        }
+        if (taskId != null && unique.contains(taskId)) {
+            throw invalid("predecessorIds", "자기 자신을 선행 작업으로 지정할 수 없습니다.");
+        }
+        if (!unique.isEmpty() && taskRepository.findAllById(unique).stream()
+                .filter(t -> t.getProjectId().equals(projectId)).count() != unique.size()) {
+            throw invalid("predecessorIds", "같은 프로젝트의 작업만 선행 작업으로 지정할 수 있습니다.");
+        }
+        if (taskId == null || unique.isEmpty()) {
+            return;
+        }
+        // 선행 작업들에서 거슬러 올라가다 이 작업에 닿으면 순환입니다. (이 작업 자신의 기존 선행 관계는 무시)
+        Map<Long, List<Long>> preds = new java.util.HashMap<>();
+        for (var e : taskRepository.findDependencyEdges(projectId)) {
+            if (!e.getTaskId().equals(taskId)) {
+                preds.computeIfAbsent(e.getTaskId(), k -> new ArrayList<>()).add(e.getPredecessorId());
+            }
+        }
+        java.util.ArrayDeque<Long> stack = new java.util.ArrayDeque<>(unique);
+        Set<Long> seen = new java.util.HashSet<>(unique);
+        while (!stack.isEmpty()) {
+            Long current = stack.pop();
+            if (current.equals(taskId)) {
+                throw invalid("predecessorIds", "선후 관계가 순환하게 됩니다. 이 작업 뒤에 오는 작업은 선행 작업이 될 수 없습니다.");
+            }
+            for (Long p : preds.getOrDefault(current, List.of())) {
+                if (seen.add(p)) {
+                    stack.push(p);
+                }
             }
         }
     }

@@ -396,4 +396,42 @@ class TaskApiIntegrationTest {
         call(VIEWER, get("/api/v1/projects/{p}/tasks/{t}", PROJECT, id))
                 .andExpect(jsonPath("$.documents", hasSize(0)));
     }
+
+    @Test
+    @DisplayName("선후 관계: 같은 프로젝트만, 자기 자신·순환 400, 바꾸면 version 증가, 선행 작업 삭제 시 함께 빠짐")
+    void dependencies() throws Exception {
+        long design = createTask(EDITOR, "{\"title\":\"설계\"}");
+        long api = createTask(EDITOR, "{\"title\":\"API\",\"predecessorIds\":[" + design + "]}");
+        long ui = createTask(EDITOR, "{\"title\":\"화면\"}");
+        call(VIEWER, get("/api/v1/projects/{p}/tasks/{t}", PROJECT, api))
+                .andExpect(jsonPath("$.predecessorIds", contains((int) design)));
+
+        call(EDITOR, patch("/api/v1/projects/{p}/tasks/{t}", PROJECT, ui),
+                "{\"version\":0,\"predecessorIds\":[" + api + "," + design + "]}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(1))
+                .andExpect(jsonPath("$.predecessorIds", containsInAnyOrder((int) design, (int) api)));
+
+        // 자기 자신, 없는 작업, 순환(설계 ← 화면 ← API ← 설계)
+        call(EDITOR, patch("/api/v1/projects/{p}/tasks/{t}", PROJECT, design),
+                "{\"version\":0,\"predecessorIds\":[" + design + "]}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.details.field").value("predecessorIds"));
+        call(EDITOR, patch("/api/v1/projects/{p}/tasks/{t}", PROJECT, design),
+                "{\"version\":0,\"predecessorIds\":[999999]}")
+                .andExpect(status().isBadRequest());
+        call(EDITOR, patch("/api/v1/projects/{p}/tasks/{t}", PROJECT, design),
+                "{\"version\":0,\"predecessorIds\":[" + ui + "]}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.details.field").value("predecessorIds"));
+
+        // 순환이 아닌 변경은 기존 관계를 바꿔도 됩니다: API 의 선행을 비우면 설계 ← API 도 가능
+        call(EDITOR, patch("/api/v1/projects/{p}/tasks/{t}", PROJECT, api), "{\"version\":0,\"predecessorIds\":[]}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.predecessorIds", hasSize(0)));
+        call(EDITOR, patch("/api/v1/projects/{p}/tasks/{t}", PROJECT, design),
+                "{\"version\":0,\"predecessorIds\":[" + api + "]}")
+                .andExpect(status().isOk());
+
+        call(MANAGER, delete("/api/v1/projects/{p}/tasks/{t}", PROJECT, api)).andExpect(status().isNoContent());
+        call(VIEWER, get("/api/v1/projects/{p}/tasks/{t}", PROJECT, ui))
+                .andExpect(jsonPath("$.predecessorIds", contains((int) design)));
+    }
 }

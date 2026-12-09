@@ -46,6 +46,8 @@ export interface Task {
   assignees: Assignee[]
   labels: Label[]
   documents: LinkedDocument[]
+  /** 선행 작업 id. 이 작업은 선행 작업이 끝난 뒤 시작합니다(간트 화살표). */
+  predecessorIds: number[]
   createdBy: number
   version: number
   createdAt: string
@@ -80,6 +82,8 @@ export interface TaskCreateInput {
   assigneeIds?: number[]
   labelIds?: number[]
   documentIds?: number[]
+  /** 같은 프로젝트 작업만, 순환이면 400 (details.field = 'predecessorIds') */
+  predecessorIds?: number[]
 }
 
 /** 보내지 않은 필드는 그대로, null을 보낸 필드(description·milestoneId·startDate·dueDate)는 비웁니다. */

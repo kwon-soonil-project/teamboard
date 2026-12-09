@@ -116,7 +116,13 @@ socket.on('TASK_UPDATED', (e) => applyTask(e.payload as Task))
 socket.on('TASK_MOVED', (e) => applyTask(e.payload as Task))
 socket.on('TASK_DELETED', (e) => {
   const ids = new Set((e.payload as { deletedIds: number[] }).deletedIds)
-  tasks.value = tasks.value.filter((t) => !ids.has(t.id))
+  tasks.value = tasks.value
+    .filter((t) => !ids.has(t.id))
+    .map((t) =>
+      t.predecessorIds?.some((p) => ids.has(p))
+        ? { ...t, predecessorIds: t.predecessorIds.filter((p) => !ids.has(p)) }
+        : t,
+    )
 })
 socket.on('MILESTONE_CREATED', () =>
   milestoneApi.list(projectId.value).then((m) => (milestones.value = m)),

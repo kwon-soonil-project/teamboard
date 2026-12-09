@@ -95,6 +95,12 @@ public class Task extends BaseTimeEntity {
     @Column(name = "document_id")
     private Set<Long> documentIds = new LinkedHashSet<>();
 
+    /** 선행 작업 id. 이 작업은 선행 작업이 끝난 뒤 시작합니다(간트 화살표). */
+    @ElementCollection
+    @CollectionTable(name = "task_dependencies", joinColumns = @JoinColumn(name = "task_id"))
+    @Column(name = "predecessor_id")
+    private Set<Long> predecessorIds = new LinkedHashSet<>();
+
     @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true)
     @JoinColumn(name = "task_id", nullable = false, updatable = false)
     @OrderBy("id asc")
@@ -173,5 +179,10 @@ public class Task extends BaseTimeEntity {
     public void replaceDocuments(Collection<Long> ids) {
         documentIds.retainAll(ids);
         documentIds.addAll(ids);
+    }
+
+    public void replacePredecessors(Collection<Long> ids) {
+        predecessorIds.retainAll(ids);
+        predecessorIds.addAll(ids);
     }
 }

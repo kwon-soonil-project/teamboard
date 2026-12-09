@@ -27,6 +27,7 @@ public record TaskResponse(
         List<AssigneeSummary> assignees,
         List<LabelDto.Response> labels,
         List<LinkedDocument> documents,
+        List<Long> predecessorIds,
         Long createdBy,
         Long version,
         LocalDateTime createdAt,
@@ -46,7 +47,8 @@ public record TaskResponse(
                 .map(refs.documents()::get).filter(java.util.Objects::nonNull).toList();
         return new TaskResponse(t.getId(), t.getProjectId(), t.getMilestoneId(), t.getParentId(), t.getTitle(),
                 t.getDescription(), t.getStatus(), t.getPriority(), t.getStartDate(), t.getDueDate(),
-                t.getProgress(), t.getSortOrder(), ids, assignees, labels, documents, t.getCreatedBy(), t.getVersion(),
+                t.getProgress(), t.getSortOrder(), ids, assignees, labels, documents,
+                t.getPredecessorIds().stream().sorted().toList(), t.getCreatedBy(), t.getVersion(),
                 t.getCreatedAt(), t.getUpdatedAt());
     }
 }
