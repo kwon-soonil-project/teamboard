@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 import { teamsApi, type Team } from '@/api/teams'
 import { useAuthStore } from '@/stores/auth'
@@ -10,8 +10,22 @@ import { hasRole, projectsApi, type Project, type ProjectRole } from '@/api/proj
  */
 const devDemo = import.meta.env.DEV && import.meta.env.VITE_DEV_SKIP_AUTH === 'true'
 const demoTeams = [
-  { id: 1, name: '캡스톤 디자인 3조', description: null, ownerId: 1, myRole: 'OWNER', createdAt: '' },
-  { id: 2, name: '사이드 프로젝트', description: null, ownerId: 1, myRole: 'MEMBER', createdAt: '' },
+  {
+    id: 1,
+    name: '캡스톤 디자인 3조',
+    description: null,
+    ownerId: 1,
+    myRole: 'OWNER',
+    createdAt: '',
+  },
+  {
+    id: 2,
+    name: '사이드 프로젝트',
+    description: null,
+    ownerId: 1,
+    myRole: 'MEMBER',
+    createdAt: '',
+  },
 ] satisfies Team[]
 function demoProject(id: number, teamId = 1, name = '스마트 출석 앱'): Project {
   return {
@@ -87,7 +101,9 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     } catch (e) {
       if (devDemo) {
         project.value =
-          Object.values(demoProjects).flat().find((p) => p.id === projectId) ?? demoProject(projectId)
+          Object.values(demoProjects)
+            .flat()
+            .find((p) => p.id === projectId) ?? demoProject(projectId)
         return
       }
       project.value = null
@@ -120,6 +136,15 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     projectsByTeam.value = {}
     project.value = null
   }
+
+  // 로그아웃 뒤 다른 계정으로 로그인하면(새로고침 없이) 이전 계정의 프로젝트·역할이 남지 않게 비웁니다.
+  const auth = useAuthStore()
+  watch(
+    () => auth.user?.id ?? null,
+    (now, before) => {
+      if (now !== before) reset()
+    },
+  )
 
   return {
     teams,
