@@ -85,3 +85,21 @@ describe('MeetingDetailDrawer', () => {
     expect(push).toHaveBeenCalledWith('/projects/7/docs/42')
   })
 })
+
+describe('recurrenceLabel', () => {
+  it('반복 규칙을 문장으로 보여 준다', async () => {
+    const { recurrenceLabel } = await import('@/api/meetings')
+    expect(
+      recurrenceLabel({
+        frequency: 'WEEKLY',
+        daysOfWeek: ['WEDNESDAY', 'MONDAY'],
+        until: '2027-01-31',
+      }),
+    ).toBe('매주 월·수요일 (~2027-01-31)')
+    expect(
+      recurrenceLabel({ frequency: 'WEEKLY', interval: 2, daysOfWeek: ['FRIDAY'], until: '' }),
+    ).toBe('2주마다 금요일')
+    expect(recurrenceLabel({ frequency: 'DAILY', until: '2027-01-01' })).toBe('매일 (~2027-01-01)')
+    expect(recurrenceLabel(null)).toBe('없음')
+  })
+})

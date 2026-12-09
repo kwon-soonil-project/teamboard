@@ -157,6 +157,8 @@ public class MeetingService {
         Meeting meeting = new Meeting(projectId, req.title().strip(), req.agenda(), req.location(), req.meetingUrl(),
                 req.startAt(), req.endAt(), rule, until, me);
         meeting.replaceAttendees(attendeeIds, true);
+        // 회의를 만든 사람이 참석자면 '응답 전' 대신 참석으로 시작합니다.
+        meeting.attendee(me).ifPresent(a -> a.respond(AttendeeResponse.ACCEPTED));
         meetingRepository.save(meeting);
         flush();
         notifier.created(meeting, me);

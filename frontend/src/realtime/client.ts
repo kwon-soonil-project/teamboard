@@ -85,8 +85,12 @@ export function connectRealtime() {
 export async function disconnectRealtime() {
   connectedOnce = false
   realtimeConnected.value = false
-  await client?.deactivate()
+  // 먼저 참조를 떼고 끊습니다. 끊는 동안 다시 로그인해서 새 연결이 생겨도 그 연결을 잃지 않게요.
+  // (예전에는 끊기가 끝난 뒤 client = null 로 새 연결까지 놓쳐서, 다음 로그아웃 때 그 연결이 남아
+  //  로그아웃한 사람이 접속자로 계속 보였습니다.)
+  const closing = client
   client = null
+  await closing?.deactivate()
 }
 
 /** 구독. 돌려받은 함수를 부르면 해제됩니다. 연결 전에 불러도 연결되면 구독합니다. */
