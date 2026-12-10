@@ -23,6 +23,8 @@ const workspace = useWorkspaceStore()
 
 const project = computed(() => workspace.currentProject!)
 const isManager = computed(() => workspace.can('MANAGER'))
+/** 보관돼 읽기 전용이어도 실제 MANAGER면 보관 해제·휴지통 보내기를 할 수 있습니다. */
+const isMemberManager = computed(() => project.value.memberRole === 'MANAGER')
 const myId = computed(() => auth.user?.id)
 
 const members = ref<ProjectMember[]>([])
@@ -88,7 +90,9 @@ function putMember(userId: number, role: ProjectRole) {
 function removeMember(m: ProjectMember) {
   const self = m.userId === myId.value
   run(async () => {
-    await ElMessageBox.confirm(self ? '이 프로젝트에서 나갈까요?' : `${m.name}님을 프로젝트에서 뺄까요?`)
+    await ElMessageBox.confirm(
+      self ? '이 프로젝트에서 나갈까요?' : `${m.name}님을 프로젝트에서 뺄까요?`,
+    )
     await projectsApi.removeMember(project.value.id, m.userId)
     if (self) {
       const teamId = project.value.teamId
@@ -100,9 +104,32 @@ function removeMember(m: ProjectMember) {
   })
 }
 
+function toggleArchive() {
+  const archived = project.value.archived
+  run(
+    async () => {
+      if (!archived) {
+        await ElMessageBox.confirm(
+          '보관하면 읽기 전용이 되고 팀 홈 목록에서 빠져요. 언제든 보관을 풀 수 있어요.',
+          '프로젝트 보관',
+        )
+      }
+      const p = archived
+        ? await projectsApi.unarchive(project.value.id)
+        : await projectsApi.archive(project.value.id)
+      await workspace.loadProject(p.id)
+      await workspace.loadProjects(p.teamId)
+    },
+    archived ? '보관을 풀었어요' : '보관했어요',
+  )
+}
+
 function deleteProject() {
   run(async () => {
-    await ElMessageBox.confirm('프로젝트와 안의 문서·작업·회의를 모두 삭제할까요? 되돌릴 수 없어요.')
+    await ElMessageBox.confirm(
+      '프로젝트를 휴지통으로 보낼까요? 30일 안에는 팀 휴지통에서 복구할 수 있어요.',
+      '휴지통으로 보내기',
+    )
     const teamId = project.value.teamId
     await projectsApi.remove(project.value.id)
     await workspace.loadProjects(teamId)
@@ -110,7 +137,7 @@ function deleteProject() {
   })
 }
 
-watch(() => project.value.id, load, { immediate: true })
+watch(() => [project.value.id, project.value.status], load, { immediate: true })
 </script>
 
 <template>
@@ -125,7 +152,12 @@ watch(() => project.value.id, load, { immediate: true })
       </el-form-item>
       <el-form-item label="상태">
         <el-select v-model="info.status" style="width: 160px">
-          <el-option v-for="(label, key) in projectStatusLabel" :key="key" :label="label" :value="key" />
+          <el-option
+            v-for="(label, key) in projectStatusLabel"
+            :key="key"
+            :label="label"
+            :value="key"
+          />
         </el-select>
       </el-form-item>
       <el-form-item label="기간">
@@ -139,8 +171,18 @@ watch(() => project.value.id, load, { immediate: true })
     <template #header>멤버</template>
     <el-form v-if="isManager" inline>
       <el-form-item>
-        <el-select v-model="add.userId" placeholder="팀원 선택" style="width: 220px" data-test="add-member">
-          <el-option v-for="t in candidates" :key="t.userId" :label="`${t.name} (${t.email})`" :value="t.userId" />
+        <el-select
+          v-model="add.userId"
+          placeholder="팀원 선택"
+          style="width: 220px"
+          data-test="add-member"
+        >
+          <el-option
+            v-for="t in candidates"
+            :key="t.userId"
+            :label="`${t.name} (${t.email})`"
+            :value="t.userId"
+          />
         </el-select>
       </el-form-item>
       <el-form-item>
@@ -148,7 +190,9 @@ watch(() => project.value.id, load, { immediate: true })
           <el-option v-for="r in roles" :key="r" :label="projectRoleLabel[r]" :value="r" />
         </el-select>
       </el-form-item>
-      <el-button type="primary" :disabled="!add.userId" @click="putMember(add.userId!, add.role)">추가</el-button>
+      <el-button type="primary" :disabled="!add.userId" @click="putMember(add.userId!, add.role)"
+        >추가</el-button
+      >
     </el-form>
 
     <el-table :data="members" data-test="project-members">
@@ -169,8 +213,19 @@ watch(() => project.value.id, load, { immediate: true })
       </el-table-column>
       <el-table-column width="100">
         <template #default="{ row }">
-          <el-button v-if="row.userId === myId" size="small" @click="removeMember(row as ProjectMember)">나가기</el-button>
-          <el-button v-else-if="isManager" size="small" type="danger" plain @click="removeMember(row as ProjectMember)">
+          <el-button
+            v-if="row.userId === myId"
+            size="small"
+            @click="removeMember(row as ProjectMember)"
+            >나가기</el-button
+          >
+          <el-button
+            v-else-if="isManager"
+            size="small"
+            type="danger"
+            plain
+            @click="removeMember(row as ProjectMember)"
+          >
             빼기
           </el-button>
         </template>
@@ -178,9 +233,14 @@ watch(() => project.value.id, load, { immediate: true })
     </el-table>
   </el-card>
 
-  <el-card v-if="isManager" shadow="never" class="block">
-    <template #header>위험 구역</template>
-    <el-button type="danger" @click="deleteProject">프로젝트 삭제</el-button>
+  <el-card v-if="isMemberManager" shadow="never" class="block">
+    <template #header>보관·삭제</template>
+    <el-button data-test="toggle-archive" @click="toggleArchive">
+      {{ project.archived ? '보관 해제' : '프로젝트 보관' }}
+    </el-button>
+    <el-button type="danger" plain data-test="trash-project" @click="deleteProject">
+      휴지통으로 보내기
+    </el-button>
   </el-card>
 </template>
 

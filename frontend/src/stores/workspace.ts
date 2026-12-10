@@ -40,6 +40,8 @@ function demoProject(id: number, teamId = 1, name = '스마트 출석 앱'): Pro
     createdAt: '',
     updatedAt: '',
     myRole: 'MANAGER',
+    memberRole: 'MANAGER',
+    archived: false,
   }
 }
 const demoProjects: Record<number, Project[]> = {

@@ -356,7 +356,7 @@ public class MeetingService {
 
     public MeetingDetailResponse respond(long projectId, long meetingId, AttendeeResponse response) {
         long me = CurrentUser.id();
-        projectAccess.require(projectId, me, ProjectRole.VIEWER);
+        projectAccess.requireParticipate(projectId, me);
         if (response == AttendeeResponse.PENDING) {
             throw new ApiException(ErrorCode.MEETING_INVALID_RESPONSE, "참석, 불참, 미정 중 하나로 답해 주세요.");
         }

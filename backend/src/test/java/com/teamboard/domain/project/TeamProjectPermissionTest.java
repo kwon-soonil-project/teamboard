@@ -261,6 +261,88 @@ class TeamProjectPermissionTest {
     }
 
     @Test
+    @DisplayName("보관: 읽기 전용(작업·댓글 쓰기 403), 기본 목록에서 빠지고 archived=true로 보임, 보관 해제하면 이전 상태")
+    void archive() throws Exception {
+        Long projectId = createProject(owner, "보관할 프로젝트");
+        putMember(owner, projectId, member, "EDITOR");
+        call(owner, patch("/api/v1/projects/" + projectId), """
+                {"status":"IN_PROGRESS"}""").andExpect(status().isOk());
+        Long taskId = ((Number) json(call(member, post("/api/v1/projects/" + projectId + "/tasks"), """
+                {"title":"할 일"}""").andExpect(status().isCreated()), "$.id")).longValue();
+
+        call(member, post("/api/v1/projects/" + projectId + "/archive"), null).andExpect(status().isForbidden());
+        call(owner, post("/api/v1/projects/" + projectId + "/archive"), null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ARCHIVED"))
+                .andExpect(jsonPath("$.archived").value(true))
+                .andExpect(jsonPath("$.myRole").value("VIEWER"))
+                .andExpect(jsonPath("$.memberRole").value("MANAGER"));
+
+        // 읽기는 되고 쓰기는 막힘
+        call(member, get("/api/v1/projects/" + projectId), null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.myRole").value("VIEWER"));
+        call(member, get("/api/v1/projects/" + projectId + "/tasks"), null).andExpect(status().isOk());
+        call(member, post("/api/v1/projects/" + projectId + "/tasks"), """
+                {"title":"새 일"}""").andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("PROJECT_ARCHIVED"));
+        call(member, post("/api/v1/projects/" + projectId + "/comments"), """
+                {"targetType":"TASK","targetId":%d,"content":"댓글"}""".formatted(taskId))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PROJECT_ARCHIVED"));
+        call(owner, patch("/api/v1/projects/" + projectId), """
+                {"name":"x"}""").andExpect(status().isForbidden());
+        assertThat(projectAccess.findRole(projectId, owner.id())).contains(ProjectRole.VIEWER);
+
+        call(member, get("/api/v1/teams/" + teamId + "/projects"), null).andExpect(jsonPath("$.length()").value(0));
+        call(member, get("/api/v1/teams/" + teamId + "/projects?archived=true"), null)
+                .andExpect(jsonPath("$[0].id").value(projectId));
+
+        call(owner, post("/api/v1/projects/" + projectId + "/unarchive"), null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("IN_PROGRESS"))
+                .andExpect(jsonPath("$.myRole").value("MANAGER"));
+        call(member, post("/api/v1/projects/" + projectId + "/tasks"), """
+                {"title":"다시 일"}""").andExpect(status().isCreated());
+    }
+
+    @Test
+    @DisplayName("휴지통: 삭제하면 숨겨지고 복구 가능, 영구 삭제는 휴지통에서 이름을 똑같이 입력해야 함")
+    void trash() throws Exception {
+        Long projectId = createProject(admin, "휴지통 프로젝트");
+        putMember(admin, projectId, member, "EDITOR");
+
+        // 영구 삭제는 휴지통에 있어야 함
+        call(admin, post("/api/v1/projects/" + projectId + "/purge"), """
+                {"confirmName":"휴지통 프로젝트"}""").andExpect(status().isConflict());
+
+        call(member, delete("/api/v1/projects/" + projectId), null).andExpect(status().isForbidden());
+        call(admin, delete("/api/v1/projects/" + projectId), null).andExpect(status().isNoContent());
+        call(admin, get("/api/v1/projects/" + projectId), null).andExpect(status().isNotFound());
+        call(member, get("/api/v1/teams/" + teamId + "/projects"), null).andExpect(jsonPath("$.length()").value(0));
+        assertThat(projectAccess.findRole(projectId, member.id())).isEmpty();
+
+        // 휴지통: MANAGER와 팀 OWNER는 보고, EDITOR는 못 봄
+        call(admin, get("/api/v1/teams/" + teamId + "/trash"), null)
+                .andExpect(jsonPath("$[0].id").value(projectId))
+                .andExpect(jsonPath("$[0].deletedByName").value("관리자"))
+                .andExpect(jsonPath("$[0].purgeAt").exists());
+        call(owner, get("/api/v1/teams/" + teamId + "/trash"), null).andExpect(jsonPath("$.length()").value(1));
+        call(member, get("/api/v1/teams/" + teamId + "/trash"), null).andExpect(jsonPath("$.length()").value(0));
+        call(member, post("/api/v1/projects/" + projectId + "/restore"), null).andExpect(status().isNotFound());
+
+        // 복구하면 멤버·역할 그대로
+        call(owner, post("/api/v1/projects/" + projectId + "/restore"), null).andExpect(status().isOk());
+        call(member, get("/api/v1/projects/" + projectId), null).andExpect(jsonPath("$.myRole").value("EDITOR"));
+
+        // 다시 버리고 영구 삭제: 이름이 다르면 400
+        call(admin, delete("/api/v1/projects/" + projectId), null).andExpect(status().isNoContent());
+        call(admin, post("/api/v1/projects/" + projectId + "/purge"), """
+                {"confirmName":"휴지통"}""").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("PROJECT_NAME_MISMATCH"));
+        call(admin, post("/api/v1/projects/" + projectId + "/purge"), """
+                {"confirmName":" 휴지통 프로젝트 "}""").andExpect(status().isNoContent());
+        call(owner, get("/api/v1/teams/" + teamId + "/trash"), null).andExpect(jsonPath("$.length()").value(0));
+        call(owner, post("/api/v1/projects/" + projectId + "/restore"), null).andExpect(status().isNotFound());
+    }
+
+    @Test
     @DisplayName("로그인하지 않으면 401")
     void unauthenticated() throws Exception {
         mvc.perform(get("/api/v1/teams")).andExpect(status().isUnauthorized());

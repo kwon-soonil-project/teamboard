@@ -14,6 +14,12 @@ const routes: RouteRecordRaw[] = [
     component: () => import('@/views/teams/TeamSettingsView.vue'),
     meta: { title: '팀 설정' },
   },
+  {
+    path: '/teams/:teamId/trash',
+    name: 'team-trash',
+    component: () => import('@/views/teams/TeamTrashView.vue'),
+    meta: { title: '휴지통' },
+  },
 ]
 
 export default routes

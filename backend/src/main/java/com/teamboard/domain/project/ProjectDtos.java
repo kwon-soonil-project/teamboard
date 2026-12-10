@@ -31,15 +31,33 @@ public final class ProjectDtos {
             Boolean clearPeriod) {
     }
 
-    /** @param myRole 요청한 사용자의 유효 역할. 프론트는 이 값으로 버튼을 숨기고, 최종 판단은 서버가 합니다. */
+    /**
+     * @param myRole     요청한 사용자의 유효 역할(보관된 프로젝트면 VIEWER). 프론트는 이 값으로 버튼을 숨기고, 최종 판단은 서버가 합니다.
+     * @param memberRole 실제 멤버 역할. 보관된 프로젝트에서 MANAGER에게 "보관 해제" 버튼을 보여 줄 때 씁니다.
+     * @param archived   보관(읽기 전용) 여부
+     */
     public record ProjectResponse(Long id, Long teamId, String name, String description, ProjectStatus status,
             LocalDate startDate, LocalDate endDate, Long createdBy, LocalDateTime createdAt,
-            LocalDateTime updatedAt, ProjectRole myRole) {
+            LocalDateTime updatedAt, ProjectRole myRole, ProjectRole memberRole, boolean archived) {
 
-        public static ProjectResponse of(Project p, ProjectRole myRole) {
+        public static ProjectResponse of(Project p, ProjectRole memberRole) {
+            ProjectRole effective = memberRole == null ? null : p.isArchived() ? ProjectRole.VIEWER : memberRole;
             return new ProjectResponse(p.getId(), p.getTeamId(), p.getName(), p.getDescription(), p.getStatus(),
-                    p.getStartDate(), p.getEndDate(), p.getCreatedBy(), p.getCreatedAt(), p.getUpdatedAt(), myRole);
+                    p.getStartDate(), p.getEndDate(), p.getCreatedBy(), p.getCreatedAt(), p.getUpdatedAt(), effective,
+                    memberRole, p.isArchived());
         }
+    }
+
+    /**
+     * 휴지통의 프로젝트.
+     * @param purgeAt 이 시각이 지나면 자동으로 영구 삭제됩니다.
+     */
+    public record TrashedProject(Long id, String name, LocalDateTime deletedAt, Long deletedBy,
+            String deletedByName, LocalDateTime purgeAt) {
+    }
+
+    /** 영구 삭제 확인. 프로젝트 이름을 똑같이 다시 입력해야 합니다. */
+    public record PurgeProjectRequest(@NotNull String confirmName) {
     }
 
     public record ProjectMemberResponse(Long userId, String name, String email, ProjectRole role,

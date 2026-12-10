@@ -99,7 +99,7 @@ public class CommentService {
 
     @Transactional
     public CommentResponse create(Long projectId, Long userId, CreateRequest req) {
-        projectAccess.require(projectId, userId, ProjectRole.VIEWER);
+        projectAccess.requireParticipate(projectId, userId);
         Target target = targets.require(projectId, req.targetType(), req.targetId());
 
         Comment parent = null;
@@ -148,7 +148,7 @@ public class CommentService {
 
     @Transactional
     public CommentResponse update(Long projectId, Long userId, Long commentId, UpdateRequest req) {
-        projectAccess.require(projectId, userId, ProjectRole.VIEWER);
+        projectAccess.requireParticipate(projectId, userId);
         Comment comment = load(projectId, commentId);
         if (!comment.getAuthorId().equals(userId)) {
             throw new ApiException(ErrorCode.FORBIDDEN, "본인이 쓴 댓글만 고칠 수 있습니다.");
@@ -167,7 +167,7 @@ public class CommentService {
 
     @Transactional
     public void delete(Long projectId, Long userId, Long commentId) {
-        ProjectRole role = projectAccess.require(projectId, userId, ProjectRole.VIEWER);
+        ProjectRole role = projectAccess.requireParticipate(projectId, userId);
         Comment comment = load(projectId, commentId);
         if (role != ProjectRole.MANAGER && !comment.getAuthorId().equals(userId)) {
             throw new ApiException(ErrorCode.FORBIDDEN, "본인이 쓴 댓글만 삭제할 수 있습니다.");
