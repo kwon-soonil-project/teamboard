@@ -19,7 +19,7 @@ public final class DocumentDto {
             Long id,
             Long parentId,
             String title,
-            DocumentCategory category,
+            String category,
             int sortOrder,
             Long authorId,
             Long lastEditorId,
@@ -28,12 +28,32 @@ public final class DocumentDto {
             LocalDateTime contentUpdatedAt) {
     }
 
+    /** 목록 한 줄: 요약 + 댓글 수 */
+    public record ListItem(
+            Long id,
+            Long parentId,
+            String title,
+            String category,
+            int sortOrder,
+            Long authorId,
+            Long lastEditorId,
+            LocalDateTime createdAt,
+            LocalDateTime updatedAt,
+            LocalDateTime contentUpdatedAt,
+            long commentCount) {
+
+        static ListItem of(Summary s, long commentCount) {
+            return new ListItem(s.id(), s.parentId(), s.title(), s.category(), s.sortOrder(), s.authorId(),
+                    s.lastEditorId(), s.createdAt(), s.updatedAt(), s.contentUpdatedAt(), commentCount);
+        }
+    }
+
     public record Detail(
             Long id,
             Long projectId,
             Long parentId,
             String title,
-            DocumentCategory category,
+            String category,
             int sortOrder,
             String content,
             Long authorId,
@@ -55,7 +75,7 @@ public final class DocumentDto {
 
     public record CreateRequest(
             @NotBlank @Size(max = Document.MAX_TITLE_LENGTH) String title,
-            @NotNull DocumentCategory category,
+            @NotBlank @Size(max = 20) String category,
             Long parentId,
             Long templateId,
             /** 첫 본문(Markdown). 주면 템플릿보다 우선합니다. AI 에이전트가 내용을 채워 만들 때 씁니다. */
@@ -65,7 +85,7 @@ public final class DocumentDto {
     /** 제목·카테고리 수정. 바꾸지 않는 값은 null. version 은 필수(다른 사람이 먼저 고쳤으면 409). */
     public record UpdateRequest(
             @Size(min = 1, max = Document.MAX_TITLE_LENGTH) String title,
-            DocumentCategory category,
+            @Size(min = 1, max = 20) String category,
             @NotNull Long version) {
     }
 

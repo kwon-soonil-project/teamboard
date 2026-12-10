@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.teamboard.domain.document.Document;
 import com.teamboard.domain.document.DocumentRepository;
+import com.teamboard.domain.document.category.DocumentCategoryService;
 import com.teamboard.domain.project.ProjectRole;
 import com.teamboard.domain.project.permission.ProjectAccess;
 import com.teamboard.global.error.ApiException;
@@ -23,6 +24,7 @@ public class DocumentTemplateService {
     private final DocumentTemplateRepository templateRepository;
     private final DocumentRepository documentRepository;
     private final ProjectAccess projectAccess;
+    private final DocumentCategoryService categoryService;
 
     public List<DocumentTemplateDto.Response> list(Long projectId, Long userId) {
         projectAccess.require(projectId, userId, ProjectRole.VIEWER);
@@ -32,6 +34,7 @@ public class DocumentTemplateService {
     @Transactional
     public DocumentTemplateDto.Response create(Long projectId, Long userId, DocumentTemplateDto.CreateRequest req) {
         projectAccess.require(projectId, userId, ProjectRole.EDITOR);
+        categoryService.requireValid(projectId, req.category());
         String content = req.content();
         if (req.sourceDocumentId() != null) {
             Document source = documentRepository.findByIdAndProjectIdAndDeletedAtIsNull(req.sourceDocumentId(), projectId)

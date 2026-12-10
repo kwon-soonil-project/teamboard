@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -41,6 +42,7 @@ import com.jayway.jsonpath.JsonPath;
 import com.teamboard.TestcontainersConfig;
 import com.teamboard.domain.milestone.MilestoneRepository;
 import com.teamboard.domain.notification.NotificationService;
+import com.teamboard.domain.notification.NotificationType;
 import com.teamboard.domain.project.ProjectRole;
 import com.teamboard.domain.project.permission.ProjectAccess;
 import com.teamboard.global.error.ApiException;
@@ -97,6 +99,8 @@ class TaskApiIntegrationTest {
                 """, PROJECT);
         taskRepository.deleteAll();
         milestoneRepository.deleteAll();
+        jdbc.update("DELETE FROM labels");
+        jdbc.update("DELETE FROM documents");
         roles.clear();
         roles.put(MANAGER, ProjectRole.MANAGER);
         roles.put(EDITOR, ProjectRole.EDITOR);
@@ -223,6 +227,24 @@ class TaskApiIntegrationTest {
     }
 
     @Test
+    @DisplayName("담당한 작업의 상태를 다른 사람이 바꾸면 담당자에게 알린다 (바꾼 본인 제외)")
+    void statusChangeNotifiesAssignees() throws Exception {
+        long id = createTask(EDITOR, "{\"title\":\"보고서\",\"assigneeIds\":[1,3]}");
+        clearInvocations(notificationService);
+
+        call(MANAGER, patch("/api/v1/projects/{p}/tasks/{t}/status", PROJECT, id),
+                "{\"version\":0,\"status\":\"IN_PROGRESS\"}").andExpect(status().isOk());
+        verify(notificationService).send(argThat(r -> r.type() == NotificationType.TASK_STATUS_CHANGED
+                && r.recipientIds().equals(java.util.Set.of(3L)) && r.actorId() == MANAGER
+                && r.message().equals("'보고서' 작업 상태가 '진행 중'으로 바뀌었습니다.")));
+
+        clearInvocations(notificationService);
+        call(MANAGER, patch("/api/v1/projects/{p}/tasks/{t}/status", PROJECT, id),
+                "{\"version\":1,\"status\":\"IN_PROGRESS\",\"sortOrder\":3}").andExpect(status().isOk());
+        verify(notificationService, never()).send(any()); // 같은 칸 안 이동은 알리지 않음
+    }
+
+    @Test
     @DisplayName("삭제: EDITOR는 본인 작업만, MANAGER는 모두. 하위 작업도 함께 지운다")
     void deleteRules() throws Exception {
         long parent = createTask(EDITOR, "{\"title\":\"상위\"}");
@@ -306,5 +328,110 @@ class TaskApiIntegrationTest {
         call(OUTSIDER, get("/api/v1/projects/{p}/calendar?from=2026-12-01&to=2026-12-31", PROJECT))
                 .andExpect(status().isNotFound());
         verify(notificationService, never()).send(any());
+    }
+
+    long createLabel(String name, String color) throws Exception {
+        String body = call(EDITOR, post("/api/v1/projects/{p}/labels", PROJECT),
+                "{\"name\":\"" + name + "\",\"color\":\"" + color + "\"}")
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return ((Number) JsonPath.read(body, "$.id")).longValue();
+    }
+
+    long insertDocument(String title, boolean deleted) {
+        jdbc.update("""
+                INSERT INTO documents (project_id, title, category, author_id, version, deleted_at, created_at, updated_at)
+                VALUES (?, ?, 'PLAN', 1, 0, ?, NOW(6), NOW(6))
+                """, PROJECT, title, deleted ? java.sql.Timestamp.valueOf("2026-12-01 00:00:00") : null);
+        return jdbc.queryForObject("SELECT MAX(id) FROM documents", Long.class);
+    }
+
+    @Test
+    @DisplayName("라벨: 만들기·이름 중복 409·VIEWER 403, 작업에 붙이고 라벨로 거르기, 라벨만 바꿔도 version 증가")
+    void labels() throws Exception {
+        long bug = createLabel("버그", "#E5484D");
+        long design = createLabel("디자인", "#3e63dd");
+        call(EDITOR, post("/api/v1/projects/{p}/labels", PROJECT), "{\"name\":\"버그\",\"color\":\"#000000\"}")
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("LABEL_DUPLICATE"));
+        call(EDITOR, post("/api/v1/projects/{p}/labels", PROJECT), "{\"name\":\"x\",\"color\":\"red\"}")
+                .andExpect(status().isBadRequest());
+        call(VIEWER, post("/api/v1/projects/{p}/labels", PROJECT), "{\"name\":\"y\",\"color\":\"#000000\"}")
+                .andExpect(status().isForbidden());
+        call(VIEWER, get("/api/v1/projects/{p}/labels", PROJECT))
+                .andExpect(jsonPath("$[*].name", contains("디자인", "버그")))
+                .andExpect(jsonPath("$[1].color").value("#e5484d"));
+
+        long id = createTask(EDITOR, "{\"title\":\"a\",\"labelIds\":[" + bug + "]}");
+        createTask(EDITOR, "{\"title\":\"b\"}");
+        call(EDITOR, post("/api/v1/projects/{p}/tasks", PROJECT), "{\"title\":\"c\",\"labelIds\":[999999]}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.details.field").value("labelIds"));
+
+        call(EDITOR, patch("/api/v1/projects/{p}/tasks/{t}", PROJECT, id),
+                "{\"version\":0,\"labelIds\":[" + bug + "," + design + "]}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(1))
+                .andExpect(jsonPath("$.labels[*].name", contains("디자인", "버그")));
+        call(VIEWER, get("/api/v1/projects/{p}/tasks?labelId=" + design, PROJECT))
+                .andExpect(jsonPath("$[*].title", contains("a")));
+
+        call(EDITOR, delete("/api/v1/projects/{p}/labels/{l}", PROJECT, design)).andExpect(status().isNoContent());
+        call(VIEWER, get("/api/v1/projects/{p}/tasks/{t}", PROJECT, id))
+                .andExpect(jsonPath("$.labels[*].name", contains("버그")));
+    }
+
+    @Test
+    @DisplayName("문서 연결: 같은 프로젝트 문서만, 문서로 작업 거르기, 휴지통 문서는 응답에서 빠짐")
+    void documents() throws Exception {
+        long spec = insertDocument("요구사항 정의서", false);
+        long trashed = insertDocument("지운 문서", true);
+        call(EDITOR, post("/api/v1/projects/{p}/tasks", PROJECT), "{\"title\":\"x\",\"documentIds\":[" + trashed + "]}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.details.field").value("documentIds"));
+
+        long id = createTask(EDITOR, "{\"title\":\"API 개발\",\"documentIds\":[" + spec + "]}");
+        call(VIEWER, get("/api/v1/projects/{p}/tasks/{t}", PROJECT, id))
+                .andExpect(jsonPath("$.documents[0].title").value("요구사항 정의서"));
+        call(VIEWER, get("/api/v1/projects/{p}/tasks?documentId=" + spec, PROJECT))
+                .andExpect(jsonPath("$[*].title", contains("API 개발")));
+
+        jdbc.update("UPDATE documents SET deleted_at = NOW(6) WHERE id = ?", spec);
+        call(VIEWER, get("/api/v1/projects/{p}/tasks/{t}", PROJECT, id))
+                .andExpect(jsonPath("$.documents", hasSize(0)));
+    }
+
+    @Test
+    @DisplayName("선후 관계: 같은 프로젝트만, 자기 자신·순환 400, 바꾸면 version 증가, 선행 작업 삭제 시 함께 빠짐")
+    void dependencies() throws Exception {
+        long design = createTask(EDITOR, "{\"title\":\"설계\"}");
+        long api = createTask(EDITOR, "{\"title\":\"API\",\"predecessorIds\":[" + design + "]}");
+        long ui = createTask(EDITOR, "{\"title\":\"화면\"}");
+        call(VIEWER, get("/api/v1/projects/{p}/tasks/{t}", PROJECT, api))
+                .andExpect(jsonPath("$.predecessorIds", contains((int) design)));
+
+        call(EDITOR, patch("/api/v1/projects/{p}/tasks/{t}", PROJECT, ui),
+                "{\"version\":0,\"predecessorIds\":[" + api + "," + design + "]}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(1))
+                .andExpect(jsonPath("$.predecessorIds", containsInAnyOrder((int) design, (int) api)));
+
+        // 자기 자신, 없는 작업, 순환(설계 ← 화면 ← API ← 설계)
+        call(EDITOR, patch("/api/v1/projects/{p}/tasks/{t}", PROJECT, design),
+                "{\"version\":0,\"predecessorIds\":[" + design + "]}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.details.field").value("predecessorIds"));
+        call(EDITOR, patch("/api/v1/projects/{p}/tasks/{t}", PROJECT, design),
+                "{\"version\":0,\"predecessorIds\":[999999]}")
+                .andExpect(status().isBadRequest());
+        call(EDITOR, patch("/api/v1/projects/{p}/tasks/{t}", PROJECT, design),
+                "{\"version\":0,\"predecessorIds\":[" + ui + "]}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.details.field").value("predecessorIds"));
+
+        // 순환이 아닌 변경은 기존 관계를 바꿔도 됩니다: API 의 선행을 비우면 설계 ← API 도 가능
+        call(EDITOR, patch("/api/v1/projects/{p}/tasks/{t}", PROJECT, api), "{\"version\":0,\"predecessorIds\":[]}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.predecessorIds", hasSize(0)));
+        call(EDITOR, patch("/api/v1/projects/{p}/tasks/{t}", PROJECT, design),
+                "{\"version\":0,\"predecessorIds\":[" + api + "]}")
+                .andExpect(status().isOk());
+
+        call(MANAGER, delete("/api/v1/projects/{p}/tasks/{t}", PROJECT, api)).andExpect(status().isNoContent());
+        call(VIEWER, get("/api/v1/projects/{p}/tasks/{t}", PROJECT, ui))
+                .andExpect(jsonPath("$.predecessorIds", contains((int) design)));
     }
 }

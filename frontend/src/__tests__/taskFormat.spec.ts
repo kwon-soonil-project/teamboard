@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { assigneeFull, assigneeShort, isLate, sortOrderBetween, todayIso } from '@/utils/taskFormat'
+import {
+  addDays,
+  assigneeFull,
+  assigneeShort,
+  dragDates,
+  isLate,
+  sortOrderBetween,
+  todayIso,
+} from '@/utils/taskFormat'
 
 const a = (userId: number, name: string | null) => ({ userId, name, profileImageUrl: null })
 
@@ -22,5 +30,20 @@ describe('taskFormat', () => {
     expect(isLate({ status: 'DONE', dueDate: '2026-12-01' }, '2026-12-08')).toBe(false)
     expect(isLate({ status: 'TODO', dueDate: null }, '2026-12-08')).toBe(false)
     expect(todayIso(new Date(2026, 0, 5))).toBe('2026-01-05')
+  })
+  it('간트 막대 끌기: 옮기기·늘이기·줄이기', () => {
+    expect(addDays('2026-12-30', 3)).toBe('2027-01-02')
+    const t = { startDate: '2026-12-01', dueDate: '2026-12-05' }
+    expect(dragDates(t, 'move', 2)).toEqual({ startDate: '2026-12-03', dueDate: '2026-12-07' })
+    expect(dragDates(t, 'end', -10)).toEqual({ startDate: '2026-12-01', dueDate: '2026-12-01' })
+    expect(dragDates(t, 'start', 2)).toEqual({ startDate: '2026-12-03', dueDate: '2026-12-05' })
+    expect(dragDates({ startDate: null, dueDate: '2026-12-05' }, 'move', 1)).toEqual({
+      startDate: null,
+      dueDate: '2026-12-06',
+    })
+    expect(dragDates({ startDate: null, dueDate: '2026-12-05' }, 'end', 2)).toEqual({
+      startDate: '2026-12-05',
+      dueDate: '2026-12-07',
+    })
   })
 })

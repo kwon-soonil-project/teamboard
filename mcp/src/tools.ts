@@ -15,7 +15,8 @@ const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD 형식')
 const dateTime = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/, 'YYYY-MM-DDTHH:mm:ss 형식(시간대 없이, 서버 시간 기준)')
 const taskStatus = z.enum(['TODO', 'IN_PROGRESS', 'REVIEW', 'DONE'])
 const taskPriority = z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT'])
-const docCategory = z.enum(['PLAN', 'DESIGN', 'DEV', 'MEETING', 'ETC'])
+// 기본 PLAN/DESIGN/DEV/MEETING/ETC, 팀이 추가한 카테고리는 C1, C2 ... (list_document_categories 로 확인)
+const docCategory = z.string().max(20).describe('문서 카테고리 코드: PLAN, DESIGN, DEV, MEETING, ETC 또는 팀이 추가한 C1, C2 ...')
 const commentTarget = z.enum(['TASK', 'DOCUMENT'])
 const attendeeResponse = z.enum(['ACCEPTED', 'DECLINED', 'TENTATIVE'])
 const recurrence = z.object({
@@ -299,6 +300,13 @@ export function registerTools(server: McpServer, api: TeamBoardClient): void {
   }, run(({ projectId, meetingId, documentId }) => api.put(`${p(projectId)}/meetings/${meetingId}/minutes`, { documentId })))
 
   // ── 문서 ──────────────────────────────────────────────
+  server.registerTool('list_document_categories', {
+    title: '문서 카테고리 목록',
+    description: '프로젝트(의 팀)에서 쓰는 문서 카테고리 코드와 이름을 봅니다. 문서를 만들 때 category 에 코드를 넣으세요.',
+    inputSchema: { projectId: id },
+    annotations: READ,
+  }, run(({ projectId }) => api.get(`${p(projectId)}/document-categories`)))
+
   server.registerTool('list_documents', {
     title: '문서 목록',
     description: '프로젝트 문서 목록(트리 구조는 parentId)을 봅니다. 분류나 검색어로 거를 수 있습니다.',
@@ -367,6 +375,27 @@ export function registerTools(server: McpServer, api: TeamBoardClient): void {
     },
     annotations: WRITE,
   }, run(({ projectId, ...body }) => api.post(`${p(projectId)}/comments`, defined(body))))
+
+  // ── 활동 기록 ──────────────────────────────────────────
+  server.registerTool('list_activities', {
+    title: '활동 기록 보기',
+    description: '프로젝트에서 누가 언제 무엇을 바꿨는지 최신순으로 봅니다(작업·문서·회의·마일스톤·댓글·멤버). '
+      + 'projectId 를 빼면 이 에이전트가 속한 모든 프로젝트의 최근 활동을 봅니다(projectName 포함). '
+      + '다음 페이지는 결과의 nextCursor 를 before 로 넘기세요. 작업 하나의 이력은 targetType=TASK, targetId 로 거릅니다. '
+      + 'actor.accountType 이 AGENT 면 에이전트가 한 일입니다.',
+    inputSchema: {
+      projectId: id.optional(),
+      before: id.optional().describe('이전 결과의 nextCursor'),
+      size: z.number().int().min(1).max(100).optional().describe('기본 30(전체 프로젝트는 20)'),
+      targetType: z.enum(['PROJECT', 'TASK', 'MILESTONE', 'DOCUMENT', 'MEETING', 'MEMBER']).optional()
+        .describe('projectId 가 있을 때만'),
+      targetId: id.optional().describe('projectId 가 있을 때만'),
+      actorId: id.optional().describe('이 사람이 한 일만 (projectId 가 있을 때만)'),
+    },
+    annotations: READ,
+  }, run(({ projectId, before, size, ...filters }) => projectId
+    ? api.get(`${p(projectId)}/activities`, { before, size, ...filters })
+    : api.get('/activities', { before, size })))
 
   // ── 알림 ──────────────────────────────────────────────
   server.registerTool('list_notifications', {

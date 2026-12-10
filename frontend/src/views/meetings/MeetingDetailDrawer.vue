@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { errorMessage } from '@/api/http'
 import { projectsApi, type ProjectMember } from '@/api/projects'
 import { documentApi, type DocumentSummary } from '@/api/documents'
 import {
   RESPONSE_LABEL,
+  recurrenceLabel,
   formatMeetingTime,
   deleteMeeting,
   getMeeting,
+  createMinutes,
   linkMinutes,
   respondMeeting,
   type AttendeeResponse,
@@ -42,7 +45,32 @@ async function load() {
     props.target.meetingId,
     props.target.originalStartAt,
   )
-  minutesId.value = detail.value.minutesDocumentId ?? undefined
+  minutesId.value = currentMinutes.value ?? undefined
+}
+
+const router = useRouter()
+/** 반복 회의는 회차별 회의록, 단일 회의는 회의 전체의 회의록 */
+const minutesOccurrence = computed(() =>
+  detail.value?.recurrence ? props.target?.originalStartAt : undefined,
+)
+const currentMinutes = computed(
+  () => detail.value?.occurrence?.minutesDocumentId ?? detail.value?.minutesDocumentId ?? null,
+)
+const minutesTitle = computed(
+  () =>
+    docs.value.find((d) => d.id === currentMinutes.value)?.title ?? `문서 ${currentMinutes.value}`,
+)
+
+async function writeMinutes() {
+  if (!detail.value) return
+  try {
+    detail.value = await createMinutes(props.projectId, detail.value.id, minutesOccurrence.value)
+    emit('changed')
+    const docId = currentMinutes.value
+    if (docId) await router.push(`/projects/${props.projectId}/docs/${docId}`)
+  } catch (e) {
+    ElMessage.error(errorMessage(e, '회의록을 만들지 못했어요.'))
+  }
 }
 
 watch(visible, (open) => {
@@ -98,7 +126,12 @@ async function remove() {
 async function saveMinutes() {
   if (!detail.value) return
   try {
-    detail.value = await linkMinutes(props.projectId, detail.value.id, minutesId.value ?? null)
+    detail.value = await linkMinutes(
+      props.projectId,
+      detail.value.id,
+      minutesId.value ?? null,
+      minutesOccurrence.value,
+    )
     ElMessage.success('회의록을 연결했어요.')
     emit('changed')
   } catch (e) {
@@ -123,7 +156,7 @@ async function saveMinutes() {
           detail.occurrence?.meetingUrl ?? detail.meetingUrl
         }}</el-descriptions-item>
         <el-descriptions-item label="반복">{{
-          detail.recurrence?.rrule ?? '없음'
+          recurrenceLabel(detail.recurrence)
         }}</el-descriptions-item>
         <el-descriptions-item label="안건">{{
           detail.occurrence?.agenda ?? detail.agenda
@@ -142,7 +175,23 @@ async function saveMinutes() {
         <el-button @click="respond('TENTATIVE')">미정</el-button>
       </el-button-group>
 
-      <h4>회의록 문서</h4>
+      <h4>회의록{{ minutesOccurrence ? ' (이 회차)' : '' }}</h4>
+      <p v-if="currentMinutes">
+        <RouterLink :to="`/projects/${projectId}/docs/${currentMinutes}`" data-test="minutes-link">
+          {{ minutesTitle }}
+        </RouterLink>
+      </p>
+      <el-button
+        v-else
+        type="primary"
+        plain
+        style="margin-bottom: 8px"
+        data-test="write-minutes"
+        @click="writeMinutes"
+      >
+        회의록 작성
+      </el-button>
+      <div>다른 문서 연결</div>
       <el-select
         v-model="minutesId"
         clearable

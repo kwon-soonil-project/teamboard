@@ -8,9 +8,16 @@ import { useWorkspaceStore } from '@/stores/workspace'
 import { STATUS_LABEL, taskApi, type Task } from '@/api/tasks'
 import { invitationsApi, teamsApi, type MyInvitation } from '@/api/teams'
 import { errorMessage } from '@/api/http'
+import { RESPONSE_LABEL, formatMeetingTime, listMyMeetings, type MyMeeting } from '@/api/meetings'
 
 /** 내게 배정된, 아직 끝나지 않은 작업 (마감 가까운 순은 서버가 정합니다) */
 const myTasks = ref<Task[]>([])
+/** 앞으로 2주 동안 내가 참석자인 회의 (모든 프로젝트) */
+const myMeetings = ref<MyMeeting[]>([])
+
+function localDateTime(d: Date): string {
+  return d.toLocaleString('sv-SE').replace(' ', 'T')
+}
 const today = new Date().toLocaleDateString('sv-SE') // YYYY-MM-DD (로컬 날짜)
 
 const system = useSystemStore()
@@ -34,6 +41,9 @@ async function load() {
     invitationsApi
       .mine()
       .then((r) => (invitations.value = r))
+      .catch(() => undefined),
+    listMyMeetings(localDateTime(new Date()), localDateTime(new Date(Date.now() + 14 * 86_400_000)))
+      .then((r) => (myMeetings.value = r))
       .catch(() => undefined),
     taskApi
       .myTasks()
@@ -64,7 +74,7 @@ onMounted(() => {
 
 <template>
   <div class="page-container">
-    <PageHeader title="홈" description="내 팀과 내게 배정된 작업을 한눈에 봅니다.">
+    <PageHeader title="홈" description="내 팀, 다가오는 회의, 내게 배정된 작업을 한눈에 봅니다.">
       <template #actions>
         <el-button type="primary" data-test="new-team" @click="dialog = true">새 팀</el-button>
       </template>
@@ -87,6 +97,27 @@ onMounted(() => {
           <li v-for="inv in invitations" :key="inv.token">
             <RouterLink :to="`/invite/${inv.token}`">{{ inv.teamName }}</RouterLink>
             <span v-if="inv.inviterName"> ({{ inv.inviterName }}님)</span>
+          </li>
+        </ul>
+      </el-card>
+
+      <el-card shadow="never">
+        <template #header>다가오는 내 회의</template>
+        <el-empty
+          v-if="!myMeetings.length"
+          description="2주 안에 회의가 없습니다"
+          :image-size="60"
+        />
+        <ul v-else class="home__list" data-test="my-meetings">
+          <li v-for="m in myMeetings" :key="`${m.meeting.meetingId}-${m.meeting.originalStartAt}`">
+            <span class="home__due">{{ formatMeetingTime(m.meeting.startAt).slice(5) }}</span>
+            <RouterLink :to="`/projects/${m.meeting.projectId}/meetings`">{{
+              m.meeting.title
+            }}</RouterLink>
+            <span class="home__due">{{ m.projectName }}</span>
+            <el-tag v-if="m.meeting.myResponse" size="small" class="home__tag">
+              {{ RESPONSE_LABEL[m.meeting.myResponse] }}
+            </el-tag>
           </li>
         </ul>
       </el-card>

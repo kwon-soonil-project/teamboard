@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PageHeader from '@/components/common/PageHeader.vue'
 import TeamAgentsCard from '@/components/team/TeamAgentsCard.vue'
+import TeamDocumentCategoriesCard from '@/components/team/TeamDocumentCategoriesCard.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useWorkspaceStore } from '@/stores/workspace'
 import {
@@ -254,6 +255,8 @@ watch(teamId, load, { immediate: true })
         </el-table-column>
       </el-table>
     </el-card>
+
+    <TeamDocumentCategoriesCard v-if="team" :team-id="teamId" :can-edit="isAdmin" class="block" />
 
     <TeamAgentsCard v-if="isAdmin" :team-id="teamId" class="block" @changed="load" />
 

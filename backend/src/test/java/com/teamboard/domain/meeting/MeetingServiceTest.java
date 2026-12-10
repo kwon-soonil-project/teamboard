@@ -117,12 +117,14 @@ class MeetingServiceTest {
     }
 
     @Test
-    @DisplayName("반복 회의를 등록하면 기간 안 회차가 펼쳐지고, 참석자는 응답 대기 상태입니다")
+    @DisplayName("반복 회의를 등록하면 기간 안 회차가 펼쳐지고, 만든 사람은 참석·다른 참석자는 응답 대기 상태입니다")
     void createAndList() {
         MeetingDetailResponse created = createWeekly();
         assertThat(created.recurrence().rrule()).isEqualTo("FREQ=WEEKLY;BYDAY=TU");
-        assertThat(created.attendees()).extracting(MeetingDetailResponse.Attendee::response)
-                .containsOnly(AttendeeResponse.PENDING);
+        assertThat(created.attendees()).extracting(MeetingDetailResponse.Attendee::userId,
+                MeetingDetailResponse.Attendee::response).containsExactlyInAnyOrder(
+                        org.assertj.core.groups.Tuple.tuple(ME, AttendeeResponse.ACCEPTED),
+                        org.assertj.core.groups.Tuple.tuple(OTHER, AttendeeResponse.PENDING));
 
         assertThat(december()).extracting(MeetingOccurrenceResponse::startAt).containsExactly(
                 at("2026-12-01T10:00"), at("2026-12-08T10:00"), at("2026-12-15T10:00"),

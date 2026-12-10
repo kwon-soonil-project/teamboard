@@ -33,7 +33,11 @@ async function load() {
 }
 
 function create() {
-  if (!form.name.trim()) return
+  // 이름 없이 누르면 아무 반응이 없어 고장처럼 보여서 안내합니다.
+  if (!form.name.trim()) {
+    ElMessage.warning('에이전트 이름을 먼저 입력해 주세요.')
+    return
+  }
   run(async () => {
     await agentsApi.create(props.teamId, {
       name: form.name,

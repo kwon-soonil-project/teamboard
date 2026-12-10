@@ -39,20 +39,21 @@ public record MeetingDetailResponse(
 
     /** 이 회차만 바뀐 기록. null 인 값은 반복 회의의 값을 따릅니다. */
     public record Exception(LocalDateTime originalStartAt, LocalDateTime startAt, LocalDateTime endAt,
-                            boolean cancelled, String title, String agenda, String location, String meetingUrl) {
+                            boolean cancelled, String title, String agenda, String location, String meetingUrl,
+                            Long minutesDocumentId) {
         static Exception of(MeetingException e) {
             return new Exception(e.getOriginalStartAt(), e.getStartAt(), e.getEndAt(), e.isCancelled(),
-                    e.getTitle(), e.getAgenda(), e.getLocation(), e.getMeetingUrl());
+                    e.getTitle(), e.getAgenda(), e.getLocation(), e.getMeetingUrl(), e.getMinutesDocumentId());
         }
     }
 
     /** 지정한 회차의 실제 값 (예외 적용 후). */
     public record Occurrence(LocalDateTime originalStartAt, LocalDateTime startAt, LocalDateTime endAt,
                              String title, String agenda, String location, String meetingUrl,
-                             boolean cancelled, boolean modified) {
+                             boolean cancelled, boolean modified, Long minutesDocumentId) {
         static Occurrence of(MeetingOccurrence o) {
             return new Occurrence(o.originalStartAt(), o.startAt(), o.endAt(), o.title(), o.agenda(),
-                    o.location(), o.meetingUrl(), o.cancelled(), o.modified());
+                    o.location(), o.meetingUrl(), o.cancelled(), o.modified(), o.minutesDocumentId());
         }
     }
 

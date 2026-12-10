@@ -10,7 +10,7 @@ export function demoTaskData(projectId: number) {
   const idOf = (name: string) => members.find((m) => m.name === name)?.id ?? 0
   const demoTasks: Task[] = tasks
     .filter((t) => t.projectId === projectId)
-    .map((t) => ({
+    .map((t, i, all) => ({
       id: t.id,
       projectId: t.projectId,
       milestoneId: t.milestoneId,
@@ -25,6 +25,14 @@ export function demoTaskData(projectId: number) {
       sortOrder: t.sortOrder,
       assigneeIds: t.assignees.map(idOf),
       assignees: t.assignees.map((name) => ({ userId: idOf(name), name, profileImageUrl: null })),
+      labels: [],
+      documents: [],
+      // 예시: 이 작업 시작 전에 끝나는 가장 가까운 앞 작업을 선행 작업으로
+      predecessorIds: all
+        .slice(0, i)
+        .filter((p) => (p.dueDate ?? '') < (t.startDate ?? ''))
+        .slice(-1)
+        .map((p) => p.id),
       createdBy: 1,
       version: 0,
       createdAt: '',

@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.Set;
 
 import jakarta.persistence.CascadeType;
+import jakarta.persistence.CollectionTable;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -81,6 +83,24 @@ public class Task extends BaseTimeEntity {
     @Version
     private Long version;
 
+    /** 붙은 라벨 id. Task가 소유하는 컬렉션이라 바뀌면 버전이 오릅니다. */
+    @ElementCollection
+    @CollectionTable(name = "task_labels", joinColumns = @JoinColumn(name = "task_id"))
+    @Column(name = "label_id")
+    private Set<Long> labelIds = new LinkedHashSet<>();
+
+    /** 연결된 문서 id (기획서·설계서 등). */
+    @ElementCollection
+    @CollectionTable(name = "task_documents", joinColumns = @JoinColumn(name = "task_id"))
+    @Column(name = "document_id")
+    private Set<Long> documentIds = new LinkedHashSet<>();
+
+    /** 선행 작업 id. 이 작업은 선행 작업이 끝난 뒤 시작합니다(간트 화살표). */
+    @ElementCollection
+    @CollectionTable(name = "task_dependencies", joinColumns = @JoinColumn(name = "task_id"))
+    @Column(name = "predecessor_id")
+    private Set<Long> predecessorIds = new LinkedHashSet<>();
+
     @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true)
     @JoinColumn(name = "task_id", nullable = false, updatable = false)
     @OrderBy("id asc")
@@ -149,5 +169,20 @@ public class Task extends BaseTimeEntity {
             }
         }
         return added;
+    }
+
+    public void replaceLabels(Collection<Long> ids) {
+        labelIds.retainAll(ids);
+        labelIds.addAll(ids);
+    }
+
+    public void replaceDocuments(Collection<Long> ids) {
+        documentIds.retainAll(ids);
+        documentIds.addAll(ids);
+    }
+
+    public void replacePredecessors(Collection<Long> ids) {
+        predecessorIds.retainAll(ids);
+        predecessorIds.addAll(ids);
     }
 }

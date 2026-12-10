@@ -8,7 +8,6 @@ import java.util.Map;
 
 import org.springframework.stereotype.Repository;
 
-import com.teamboard.domain.document.DocumentCategory;
 import com.teamboard.domain.task.Task;
 import com.teamboard.domain.task.TaskStatus;
 
@@ -100,7 +99,7 @@ class DashboardQueries {
                 .getSingleResult();
     }
 
-    record DocRow(Long id, String title, DocumentCategory category, Long lastEditorId, Long authorId,
+    record DocRow(Long id, String title, String category, Long lastEditorId, Long authorId,
             LocalDateTime updatedAt) {
     }
 

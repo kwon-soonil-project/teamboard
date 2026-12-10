@@ -16,6 +16,19 @@ export interface Assignee {
   profileImageUrl: string | null
 }
 
+/** 프로젝트별 작업 라벨 */
+export interface Label {
+  id: number
+  name: string
+  color: string // #rrggbb
+}
+
+/** 작업에 연결된 문서 */
+export interface LinkedDocument {
+  id: number
+  title: string
+}
+
 export interface Task {
   id: number
   projectId: number
@@ -31,6 +44,10 @@ export interface Task {
   sortOrder: number
   assigneeIds: number[]
   assignees: Assignee[]
+  labels: Label[]
+  documents: LinkedDocument[]
+  /** 선행 작업 id. 이 작업은 선행 작업이 끝난 뒤 시작합니다(간트 화살표). */
+  predecessorIds: number[]
   createdBy: number
   version: number
   createdAt: string
@@ -63,6 +80,10 @@ export interface TaskCreateInput {
   progress?: number
   sortOrder?: number
   assigneeIds?: number[]
+  labelIds?: number[]
+  documentIds?: number[]
+  /** 같은 프로젝트 작업만, 순환이면 400 (details.field = 'predecessorIds') */
+  predecessorIds?: number[]
 }
 
 /** 보내지 않은 필드는 그대로, null을 보낸 필드(description·milestoneId·startDate·dueDate)는 비웁니다. */
@@ -74,6 +95,8 @@ export interface TaskFilter {
   milestoneId?: number
   from?: string
   to?: string
+  labelId?: number
+  documentId?: number
 }
 
 export interface CalendarData {
@@ -141,6 +164,28 @@ export const milestoneApi = {
   remove: (projectId: number, milestoneId: number) =>
     http.delete(`${base(projectId)}/milestones/${milestoneId}`),
 }
+
+export const labelApi = {
+  list: (projectId: number) => http.get<Label[]>(`${base(projectId)}/labels`).then((r) => r.data),
+  create: (projectId: number, input: { name: string; color: string }) =>
+    http.post<Label>(`${base(projectId)}/labels`, input).then((r) => r.data),
+  update: (projectId: number, labelId: number, input: { name?: string; color?: string }) =>
+    http.patch<Label>(`${base(projectId)}/labels/${labelId}`, input).then((r) => r.data),
+  remove: (projectId: number, labelId: number) =>
+    http.delete(`${base(projectId)}/labels/${labelId}`),
+}
+
+/** 새 라벨에 차례로 돌려 쓰는 색 */
+export const LABEL_COLORS = [
+  '#e5484d',
+  '#f76b15',
+  '#ffc53d',
+  '#46a758',
+  '#12a594',
+  '#3e63dd',
+  '#8e4ec6',
+  '#d6409f',
+]
 
 export const calendarApi = {
   get: (projectId: number, from: string, to: string) =>

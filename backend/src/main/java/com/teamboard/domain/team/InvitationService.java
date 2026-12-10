@@ -11,6 +11,9 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.teamboard.domain.notification.NotificationRequest;
+import com.teamboard.domain.notification.NotificationService;
+import com.teamboard.domain.notification.NotificationType;
 import com.teamboard.domain.team.InvitationDtos.AcceptResponse;
 import com.teamboard.domain.team.InvitationDtos.CreateInvitationRequest;
 import com.teamboard.domain.team.InvitationDtos.InvitationPreview;
@@ -36,15 +39,18 @@ public class InvitationService {
     private final TeamMemberRepository teamMemberRepository;
     private final TeamAccess teamAccess;
     private final UserLookup userLookup;
+    private final NotificationService notificationService;
     private final Clock clock;
 
     public InvitationService(TeamInvitationRepository invitationRepository, TeamRepository teamRepository,
-            TeamMemberRepository teamMemberRepository, TeamAccess teamAccess, UserLookup userLookup) {
+            TeamMemberRepository teamMemberRepository, TeamAccess teamAccess, UserLookup userLookup,
+            NotificationService notificationService) {
         this.invitationRepository = invitationRepository;
         this.teamRepository = teamRepository;
         this.teamMemberRepository = teamMemberRepository;
         this.teamAccess = teamAccess;
         this.userLookup = userLookup;
+        this.notificationService = notificationService;
         this.clock = Clock.systemDefaultZone();
     }
 
@@ -74,10 +80,22 @@ public class InvitationService {
             // 같은 이메일로 보낸 이전 초대는 취소하고 새로 만듭니다.
             invitationRepository.findPendingByTeamAndEmail(teamId, email).forEach(TeamInvitation::revoke);
             invitation = TeamInvitation.email(teamId, email, role, newToken(), expiresAt, actorId);
+            notifyInvitee(teamId, email, actorId);
         } else {
             invitation = TeamInvitation.link(teamId, role, newToken(), request.maxUses(), expiresAt, actorId);
         }
         return InvitationResponse.of(invitationRepository.save(invitation));
+    }
+
+    /** 이미 가입한 사람이면 사이트 알림도 보냅니다. (홈의 "받은 초대"에서 수락) */
+    private void notifyInvitee(Long teamId, String email, Long actorId) {
+        userLookup.findByEmail(email).ifPresent(invitee -> {
+            String teamName = teamRepository.findById(teamId).map(Team::getName).orElse("");
+            String inviter = userLookup.find(actorId).map(UserSummary::name).orElse("팀 관리자");
+            notificationService.send(new NotificationRequest(List.of(invitee.id()),
+                    NotificationType.TEAM_INVITED, null, "TEAM", teamId,
+                    "%s님이 '%s' 팀에 초대했습니다.".formatted(inviter, teamName), actorId));
+        });
     }
 
     @Transactional(readOnly = true)

@@ -19,6 +19,33 @@ export interface Recurrence {
   rrule?: string
 }
 
+const DAY_LABEL: Record<DayOfWeek, string> = {
+  MONDAY: '월',
+  TUESDAY: '화',
+  WEDNESDAY: '수',
+  THURSDAY: '목',
+  FRIDAY: '금',
+  SATURDAY: '토',
+  SUNDAY: '일',
+}
+const DAY_ORDER = Object.keys(DAY_LABEL) as DayOfWeek[]
+
+/** 반복 규칙을 읽기 쉬운 문장으로. 예: "매주 월·수요일 (~2027-01-31)", "2주마다 금요일", "매일" */
+export function recurrenceLabel(r: Recurrence | null | undefined): string {
+  if (!r) return '없음'
+  const n = r.interval && r.interval > 1 ? r.interval : 1
+  const unit = {
+    DAILY: ['매일', '일마다'],
+    WEEKLY: ['매주', '주마다'],
+    MONTHLY: ['매월', '개월마다'],
+  }[r.frequency] as [string, string]
+  let text = n === 1 ? unit[0] : `${n}${unit[1]}`
+  const days = DAY_ORDER.filter((d) => r.daysOfWeek?.includes(d))
+  if (r.frequency === 'WEEKLY' && days.length)
+    text += ` ${days.map((d) => DAY_LABEL[d]).join('·')}요일`
+  return r.until ? `${text} (~${r.until})` : text
+}
+
 export const RESPONSE_LABEL: Record<AttendeeResponse, string> = {
   PENDING: '응답 전',
   ACCEPTED: '참석',
@@ -70,6 +97,7 @@ export interface MeetingDetail {
     endAt: LocalDateTime | null
     cancelled: boolean
     title: string | null
+    minutesDocumentId: number | null
   }[]
   /** occurrence 를 지정해 조회했을 때 그 회차의 실제 값 */
   occurrence: {
@@ -82,6 +110,8 @@ export interface MeetingDetail {
     meetingUrl: string | null
     cancelled: boolean
     modified: boolean
+    /** 이 회차의 회의록 (회차 전용이 없으면 회의 전체의 회의록) */
+    minutesDocumentId: number | null
   } | null
 }
 
@@ -154,9 +184,42 @@ export async function respondMeeting(
   return data
 }
 
-export async function linkMinutes(projectId: number, meetingId: number, documentId: number | null) {
-  const { data } = await http.put<MeetingDetail>(`${base(projectId)}/${meetingId}/minutes`, {
-    documentId,
+/** 회의록 연결/해제. 반복 회의는 occurrence 를 주면 그 회차에만 연결합니다. */
+export async function linkMinutes(
+  projectId: number,
+  meetingId: number,
+  documentId: number | null,
+  occurrence?: LocalDateTime,
+) {
+  const { data } = await http.put<MeetingDetail>(
+    `${base(projectId)}/${meetingId}/minutes`,
+    { documentId },
+    { params: { occurrence } },
+  )
+  return data
+}
+
+/** 회의록 작성: 회의 정보로 채운 문서를 만들고 연결합니다. 이미 있으면 409 MEETING_MINUTES_EXISTS. */
+export async function createMinutes(
+  projectId: number,
+  meetingId: number,
+  occurrence?: LocalDateTime,
+) {
+  const { data } = await http.post<MeetingDetail>(`${base(projectId)}/${meetingId}/minutes`, null, {
+    params: { occurrence },
+  })
+  return data
+}
+
+/** 내 회의: 내가 참석자인 모든 프로젝트의 회차 */
+export interface MyMeeting {
+  projectName: string
+  meeting: MeetingOccurrence
+}
+
+export async function listMyMeetings(from: LocalDateTime, to: LocalDateTime) {
+  const { data } = await http.get<MyMeeting[]>('/api/v1/users/me/meetings', {
+    params: { from, to },
   })
   return data
 }

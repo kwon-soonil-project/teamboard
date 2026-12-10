@@ -28,6 +28,12 @@ final class TaskSpecs {
                 Join<Task, TaskAssignee> a = root.join("assignees");
                 predicates.add(cb.equal(a.get("userId"), c.assigneeId()));
             }
+            if (c.labelId() != null) {
+                predicates.add(cb.equal(root.join("labelIds"), c.labelId()));
+            }
+            if (c.documentId() != null) {
+                predicates.add(cb.equal(root.join("documentIds"), c.documentId()));
+            }
             // 일정 기간 겹침: (시작 ?? 마감) <= to AND (마감 ?? 시작) >= from. 날짜가 하나도 없는 작업은 빠집니다.
             Expression<LocalDate> start = cb.coalesce(root.get("startDate"), root.get("dueDate"));
             Expression<LocalDate> end = cb.coalesce(root.get("dueDate"), root.get("startDate"));

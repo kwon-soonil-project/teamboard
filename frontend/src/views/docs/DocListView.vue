@@ -4,25 +4,46 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import {
-  CATEGORY_LABELS,
   buildTree,
   documentApi,
   type DocumentCategory,
+  type DocumentListItem,
   type DocumentSummary,
   type DocumentTemplate,
 } from '@/api/documents'
+import { useDocumentCategories } from '@/composables/useDocumentCategories'
+import { useProjectEvents } from '@/realtime/useProjectEvents'
+import { useAuthStore } from '@/stores/auth'
+import { usePresenceStore } from '@/stores/presence'
 import { apiMessage } from './docErrors'
 
 const route = useRoute()
 const router = useRouter()
 const projectId = computed(() => Number(route.params.projectId))
 
-const docs = ref<DocumentSummary[]>([])
+const docs = ref<DocumentListItem[]>([])
 const loading = ref(false)
 const category = ref<DocumentCategory | ''>('')
 const q = ref('')
 const tree = computed(() => buildTree(docs.value))
-const categories = Object.entries(CATEGORY_LABELS) as [DocumentCategory, string][]
+const { categories, label: categoryLabel } = useDocumentCategories(projectId)
+
+// "OOO 님이 편집 중": 그 문서를 열어 둔 다른 사람 (상단바 접속자 정보 공유)
+const auth = useAuthStore()
+const presence = usePresenceStore()
+function editingText(docId: number) {
+  const others = (presence.editorsByDocument.get(docId) ?? []).filter((id) => id !== auth.user?.id)
+  if (!others.length) return ''
+  const names = others.slice(0, 2).map((id) => presence.nameOf(id))
+  return `${names.join(', ')}${others.length > 2 ? ` 외 ${others.length - 2}명` : ''} 님이 편집 중`
+}
+
+// 다른 사람이 문서를 만들거나 지우거나 댓글을 달면 목록을 다시 불러옵니다.
+useProjectEvents(
+  projectId,
+  ['DOCUMENT_CREATED', 'DOCUMENT_MOVED', 'DOCUMENT_DELETED', 'COMMENT_CREATED', 'COMMENT_DELETED'],
+  () => void load(),
+)
 
 async function load() {
   loading.value = true
@@ -100,7 +121,7 @@ function formatTime(iso: string | null) {
 
     <div class="doc-list__filters">
       <el-select v-model="category" placeholder="카테고리" clearable style="width: 140px">
-        <el-option v-for="[value, label] in categories" :key="value" :label="label" :value="value" />
+        <el-option v-for="c in categories" :key="c.code" :label="c.name" :value="c.code" />
       </el-select>
       <el-input v-model="q" placeholder="제목·내용 검색" clearable style="width: 260px" @keyup.enter="load" @clear="load" />
       <el-button @click="load">검색</el-button>
@@ -115,9 +136,19 @@ function formatTime(iso: string | null) {
       empty-text="문서가 없습니다"
       @row-click="open"
     >
-      <el-table-column label="제목" prop="title" min-width="280" />
-      <el-table-column label="카테고리" width="100">
-        <template #default="{ row }">{{ CATEGORY_LABELS[row.category as DocumentCategory] }}</template>
+      <el-table-column label="제목" min-width="280">
+        <template #default="{ row }">
+          <span>{{ row.title }}</span>
+          <el-tag v-if="editingText(row.id)" class="doc-list__editing" size="small" type="success" effect="plain">
+            {{ editingText(row.id) }}
+          </el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="카테고리" width="110">
+        <template #default="{ row }">{{ categoryLabel(row.category) }}</template>
+      </el-table-column>
+      <el-table-column label="댓글" width="70" align="center">
+        <template #default="{ row }">{{ row.commentCount || '' }}</template>
       </el-table-column>
       <el-table-column label="수정" width="200">
         <template #default="{ row }">{{ formatTime(row.contentUpdatedAt ?? row.updatedAt) }}</template>
@@ -143,7 +174,7 @@ function formatTime(iso: string | null) {
         </el-form-item>
         <el-form-item label="카테고리">
           <el-select v-model="form.category">
-            <el-option v-for="[value, label] in categories" :key="value" :label="label" :value="value" />
+            <el-option v-for="c in categories" :key="c.code" :label="c.name" :value="c.code" />
           </el-select>
         </el-form-item>
         <el-form-item label="상위 문서">
@@ -170,6 +201,9 @@ function formatTime(iso: string | null) {
   display: flex;
   gap: 8px;
   margin: 12px 0;
+}
+.doc-list__editing {
+  margin-left: 8px;
 }
 .doc-list :deep(.el-table__row) {
   cursor: pointer;

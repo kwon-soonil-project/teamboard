@@ -9,21 +9,14 @@ import {
   type AppNotification,
 } from '@/api/notifications'
 import { onRealtimeReconnect, subscribe } from '@/realtime/client'
+import { registerPush, unregisterPush } from '@/realtime/push'
 
-/** 알림 대상으로 이동할 화면 경로. 대상 화면이 생기면 여기서 맞춥니다. */
-export function notificationLink(n: AppNotification): string | null {
-  if (n.projectId == null) return null
-  switch (n.targetType) {
-    case 'TASK':
-      return `/projects/${n.projectId}/tasks?taskId=${n.targetId}`
-    case 'MEETING':
-      return `/projects/${n.projectId}/schedule?meetingId=${n.targetId}`
-    case 'DOCUMENT':
-      return `/projects/${n.projectId}/docs/${n.targetId}`
-    default:
-      return `/projects/${n.projectId}`
-  }
+/** 알림을 눌렀을 때 열 화면 경로. 서버(NotificationLinks)가 정해 내려줍니다. */
+export function notificationLink(n: AppNotification): string {
+  return n.link || '/notifications'
 }
+
+const PROMPT_DISMISSED_KEY = 'teamboard.notificationPromptDismissed'
 
 /**
  * 알림함 상태 + 실시간 알림 수신.
@@ -38,7 +31,13 @@ export const useNotificationStore = defineStore('notifications', () => {
       ? Notification.permission
       : 'unsupported',
   )
+  const promptDismissed = ref(localStorage.getItem(PROMPT_DISMISSED_KEY) === '1')
   let stopFns: (() => void)[] = []
+
+  /** 로그인 뒤 아직 브라우저 알림을 허용·거절하지 않았으면 상단 안내를 띄웁니다. */
+  const showPermissionPrompt = computed(
+    () => browserPermission.value === 'default' && !promptDismissed.value,
+  )
 
   const hasUnread = computed(() => unreadCount.value > 0)
 
@@ -74,7 +73,7 @@ export const useNotificationStore = defineStore('notifications', () => {
       const native = new Notification('TeamBoard', { body: n.message, tag: `teamboard-${n.id}` })
       native.onclick = () => {
         window.focus()
-        if (link) window.location.assign(link)
+        window.location.assign(link)
         native.close()
       }
       return
@@ -82,9 +81,18 @@ export const useNotificationStore = defineStore('notifications', () => {
     ElNotification({ title: '새 알림', message: n.message, type: 'info', duration: 5_000 })
   }
 
+  /** 브라우저 알림 권한을 묻고, 허용하면 탭이 닫혀 있어도 받도록 이 기기를 등록합니다. (버튼 클릭에서 불러야 함) */
   async function requestBrowserPermission() {
     if (browserPermission.value === 'unsupported') return
     browserPermission.value = await Notification.requestPermission()
+    if (browserPermission.value === 'granted') {
+      await registerPush().catch((e) => console.warn('[push] 등록 실패', e))
+    }
+  }
+
+  function dismissPermissionPrompt() {
+    promptDismissed.value = true
+    localStorage.setItem(PROMPT_DISMISSED_KEY, '1')
   }
 
   async function markRead(n: AppNotification) {
@@ -105,9 +113,13 @@ export const useNotificationStore = defineStore('notifications', () => {
     stopFns.push(subscribe<AppNotification>('/user/queue/notifications', receive))
     stopFns.push(onRealtimeReconnect(() => void refreshCount().catch(() => {})))
     void refreshCount().catch(() => {})
+    // 이미 허용한 기기면 조용히 다시 등록합니다. (다른 계정으로 로그인했거나 서버 키가 바뀌었을 수 있음)
+    if (browserPermission.value === 'granted') void registerPush().catch(() => {})
   }
 
+  /** 로그아웃할 때: 이 기기로 더 이상 푸시가 오지 않게 합니다. */
   function stop() {
+    if (stopFns.length) void unregisterPush().catch(() => {})
     stopFns.forEach((fn) => fn())
     stopFns = []
     items.value = []
@@ -120,6 +132,8 @@ export const useNotificationStore = defineStore('notifications', () => {
     hasUnread,
     loading,
     browserPermission,
+    showPermissionPrompt,
+    dismissPermissionPrompt,
     load,
     refreshCount,
     receive,
